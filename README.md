@@ -110,6 +110,8 @@ To add a rule: one line in `RULES`, one line in the `COMMANDS` or `PATHS` table 
 
 Do not load the mod into the session you are developing it in: a bug in the gate would gate the fix.
 
+Cloud sessions on this repository use the `council-of-elrond-dev` environment: the stock container with limited network access, no variables and no setup script, because the two commands above need nothing installed.
+
 ## History
 
 Versions before 1.0 were a much larger design: a shell parser, per-project rules files with a trust model, an audit log, a multi-reviewer full council. It was thorough and it was heavy to maintain. It is all in the git history, up to commit `9420d47`.
