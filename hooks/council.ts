@@ -136,8 +136,25 @@ export const wiped = (state: CouncilState, key: string, label: string): CouncilS
   refused: { key, label },
 })
 
-/** A new message from the person: the wipes start over, and the reviewer judges against these words. */
-export const forPrompt = (state: CouncilState, prompt: string): CouncilState => ({ ...state, prompt: cut(prompt, 1500), wipes: {} })
+/** `/council allow`: the last refused call may run once. A second allow has nothing left to grant, nor has one after a block rule or Gollum. */
+export const granted = (state: CouncilState): CouncilState => {
+  const key = state.refused?.key
+  if (key === undefined) return state
+  return { ...state, refused: undefined, once: [...state.once.filter(one => one.key !== key), { key, isAged: false }], wipes: { ...state.wipes, [key]: 0 } }
+}
+
+/** Words the reviewer judges against. This is all a headless run's prompt does: it is not the person's hand. */
+export const heard = (state: CouncilState, prompt: string): CouncilState => ({ ...state, prompt: cut(prompt, 1500) })
+
+/**
+ * A new message from the person: the wipes start over, and grants age. A grant
+ * outlives one message, the one that sends Claude back to the call; the next ends it.
+ */
+export const forPrompt = (state: CouncilState, prompt: string): CouncilState => ({
+  ...heard(state, prompt),
+  wipes: {},
+  once: state.once.filter(one => !one.isAged).map(one => ({ ...one, isAged: true })),
+})
 
 // The loot table. A commit that lands rolls once.
 
@@ -185,8 +202,9 @@ export const testText = (command: string, rule: Rule | undefined, secret: string
 
 export const TEXT = {
   notYou: 'Only the person at the keyboard can do that.',
-  nothingRefused: 'Nothing has been refused yet, so there is nothing to allow.',
-  allowed: (label: string): string => `Allowed once: ${label}. Ask Claude to try again.`,
+  nothingRefused: 'There is no refused call to allow.',
+  notAllowed: (label: string): string => `Not allowed: ${label}. That was the last refused call, and a block rule or Gollum refused it: neither has an override. To allow an earlier call, have Claude try it again first.`,
+  allowed: (label: string): string => `Allowed once: ${label}. Ask Claude to try again: this holds through your next message, not the one after.`,
   leeroyOn: 'LEEROOOOY JENKINS! Reviews are skipped for this session; block rules and Gollum still hold. /council leeroy ends it.',
   leeroyOff: 'Leeroy mode off. The council reviews again.',
   leeroyStatus: 'council: Leeroy mode',

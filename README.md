@@ -61,10 +61,10 @@ The full list is the `RULES` table in [`hooks/rules.ts`](hooks/rules.ts), one li
 | :- | :- |
 | `/council` | Status, the meter (who let through and refused how much, tokens spent) and the combat log of recent gated calls. |
 | `/council test <command or path>` | Shows what that command or file path would meet. Runs nothing. |
-| `/council allow` | Lets the last refused call through once: for when you disagree with a member, or the dialog could not be shown. |
+| `/council allow` | Lets the last refused call through once: for when you disagree with a member, or the dialog could not be shown. Then tell Claude to try again: the grant holds through your next message and ends at the one after. If a block rule or Gollum refused last, nothing is allowed. |
 | `/council leeroy` | Toggles Leeroy mode. |
 
-`allow` and `leeroy` only work when you send them yourself, from the prompt or from a Remote Control client. Claude, a plugin, a script or a headless run cannot.
+`allow` and `leeroy` only work when you send them yourself, from the prompt or from a Remote Control client. Claude, a plugin, a script or a headless run cannot, and a headless prompt does not lift a lockout either.
 
 ## Options
 
