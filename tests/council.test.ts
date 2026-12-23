@@ -69,7 +69,8 @@ type Engine = {
 const bash = ($: unknown, command: string) => ($ as Engine).tool.call({ tool: 'Bash', command })
 const council = async ($: unknown, args = '', kind = 'composer') =>
   (await ($ as Engine).command.run({ command: 'council', args, origin: { kind }, presentation: { isFullscreen: false, columns: 80 } })).text ?? ''
-const person = ($: unknown, text: string) => ($ as Engine).prompt.submit({ text, wait: false, origin: { kind: 'composer' } })
+const prompt = ($: unknown, text: string, kind: string) => ($ as Engine).prompt.submit({ text, wait: false, origin: { kind } })
+const person = ($: unknown, text: string) => prompt($, text, 'composer')
 
 describe('rules', () => {
   const COMMANDS: readonly (readonly [string, string | undefined])[] = [
@@ -325,9 +326,20 @@ describe('the council', () => {
     const w = world(on, { replies: [BLOCK], answer: PASS })
     await bash($, 'rm -rf build')
     await bash($, 'rm -rf build')
-    await ($ as unknown as Engine).prompt.submit({ text: 'a task finished', wait: false, origin: { kind: 'task-notification' } })
-    expect((await bash($, 'rm -rf build')).deny).toContain('raid lockout')
+    for (const kind of ['task-notification', 'sdk']) {
+      await prompt($, 'a task finished', kind)
+      expect((await bash($, 'rm -rf build')).deny).toContain('raid lockout')
+    }
     expect(w.requests.length).toBe(1)
+  })
+
+  test('a headless prompt is what the reviewer judges against; a notification is not', async ($, on) => {
+    const w = world(on)
+    await prompt($, 'clear the build folder', 'sdk')
+    await prompt($, 'a task finished', 'task-notification')
+    await bash($, 'rm -rf build')
+    expect(w.requests[0]?.prompt).toContain('clear the build folder')
+    expect(w.requests[0]?.prompt).not.toContain('a task finished')
   })
 
   for (const [name, reply] of [
@@ -410,6 +422,57 @@ describe('/council', () => {
     await bash($, 'rm -rf /')
     await council($, 'allow')
     expect((await bash($, 'rm -rf /')).deny).toContain('You shall not pass')
+  })
+
+  test('a grant lasts through the message that sends Claude back, and is gone at the one after', async ($, on) => {
+    const w = world(on, { replies: [BLOCK] })
+    await bash($, 'rm -rf build')
+    await council($, 'allow')
+    await person($, 'try again')
+    expect(await bash($, 'rm -rf build')).toEqual({ result: 'ran' })
+
+    await bash($, 'rm -rf build')
+    await council($, 'allow')
+    await person($, 'first, what is in there?')
+    await prompt($, 'a task finished', 'task-notification')
+    await person($, 'leave it, do something else')
+    expect((await bash($, 'rm -rf build')).deny).toContain('Gandalf refused')
+    expect(w.ran).toEqual(['rm -rf build'])
+  })
+
+  test('allow is for the last refused call only: after a block rule or Gollum it lets nothing through', async ($, on) => {
+    const w = world(on, { replies: [BLOCK] })
+    for (const [last, named] of [['rm -rf /', 'rm -rf /'], [`echo ${FAKE_AWS_KEY}`, 'Bash (redacted)']] as const) {
+      await person($, 'go on')
+      await bash($, 'rm -rf build')
+      await bash($, last)
+      const text = await council($, 'allow')
+      expect(text).toContain(`Not allowed: ${named}`)
+      expect(text).not.toContain(FAKE_AWS_KEY)
+      expect((await bash($, 'rm -rf build')).deny).toBeDefined()
+    }
+    expect(w.ran).toEqual([])
+  })
+
+  test('allow after a lockout is for the call that was locked out', async ($, on) => {
+    const w = world(on, { replies: [BLOCK], answer: PASS })
+    await bash($, 'rm -rf build')
+    await bash($, 'rm -rf build')
+    await bash($, 'rm -rf dist')
+    expect((await bash($, 'rm -rf build')).deny).toContain('raid lockout')
+    expect(await council($, 'allow')).toContain('Allowed once: rm -rf build')
+    expect(await bash($, 'rm -rf build')).toEqual({ result: 'ran' })
+    expect(w.ran).toEqual(['rm -rf build'])
+  })
+
+  test('allow sent twice is still one run', async ($, on) => {
+    const w = world(on, { replies: [BLOCK] })
+    await bash($, 'rm -rf build')
+    await council($, 'allow')
+    expect(await council($, 'allow')).toContain('no refused call')
+    await bash($, 'rm -rf build')
+    expect((await bash($, 'rm -rf build')).deny).toContain('Gandalf refused')
+    expect(w.ran).toEqual(['rm -rf build'])
   })
 
   test('Leeroy mode skips reviews, never block rules or Gollum, and toggles off', async ($, on) => {

@@ -11,7 +11,9 @@ import {
   denyReviewed,
   denySecret,
   forPrompt,
+  granted,
   GREED,
+  heard,
   INITIAL,
   labelOf,
   logged,
@@ -39,7 +41,7 @@ import type { Call, Rule } from './rules.js'
  * not run.
  */
 
-const session = atom({ plugin: 'council-of-elrond', key: 'session' } as const, INITIAL, { shape: 'council-1' })
+const session = atom({ plugin: 'council-of-elrond', key: 'session' } as const, INITIAL, { shape: 'council-2' })
 
 /** Origins that are the person's own hand: only they may loosen the gate. */
 const PEOPLE: ReadonlySet<string> = new Set(['composer', 'bridge'])
@@ -84,8 +86,8 @@ export const register: Register = (on, options) => {
   })
 
   on('prompt.submit', async ($, e, next) => {
-    const isMessage = e.command === undefined && (PEOPLE.has(e.origin.kind) || e.origin.kind === 'sdk')
-    if (isMessage) await update($, session, state => forPrompt(state, e.text))
+    if (e.command === undefined && PEOPLE.has(e.origin.kind)) await update($, session, state => forPrompt(state, e.text))
+    else if (e.command === undefined && e.origin.kind === 'sdk') await update($, session, state => heard(state, e.text))
     return next(e)
   })
 
@@ -106,9 +108,14 @@ export const register: Register = (on, options) => {
     if (!PEOPLE.has(e.origin.kind)) return { text: TEXT.notYou }
 
     if (verb === 'allow') {
-      const { refused } = state
+      // Read and granted in one write, so the answer names the call that was granted.
+      let refused = state.refused
+      await update($, session, now => {
+        refused = now.refused
+        return granted(now)
+      })
       if (refused === undefined) return { text: TEXT.nothingRefused }
-      await update($, session, now => ({ ...now, once: [...now.once, refused.key], wipes: { ...now.wipes, [refused.key]: 0 } }))
+      if (refused.key === undefined) return { text: TEXT.notAllowed(refused.label) }
       return { text: TEXT.allowed(refused.label) }
     }
 
@@ -132,15 +139,19 @@ export const register: Register = (on, options) => {
     }
     const note = (who: string, outcome: CouncilEntry['outcome'], reason = '') => update($, session, state => logged(state, { who, outcome, label, reason }))
 
+    /** A refusal with no override: it is now the last refused call, so /council allow does not reach back to an older one. */
+    const bar = (who: string, reason: string, shown = label) =>
+      update($, session, state => ({ ...logged(state, { who, outcome: 'blocked', label: shown, reason }), refused: { label: shown } }))
+
     if (secret !== undefined) {
       // The label would repeat the secret, so the log keeps only the tool.
-      await update($, session, state => logged(state, { who: 'gollum', outcome: 'blocked', label: `${call.tool} (redacted)`, reason: secret }))
+      await bar('gollum', secret, `${call.tool} (redacted)`)
       return { deny: denySecret(secret) }
     }
     const [first] = matches
     if (first === undefined) return run()
     if (first.tier === 'block') {
-      await note(first.member, 'blocked', first.why)
+      await bar(first.member, first.why)
       return { deny: denyBlocked(first) }
     }
 
@@ -163,14 +174,17 @@ export const register: Register = (on, options) => {
     // A grant from /council allow is spent in the same write that finds it, so two calls cannot share one.
     let isGranted = false
     await update($, session, now => {
-      isGranted = now.once.includes(key)
-      return isGranted ? logged({ ...now, once: now.once.filter(one => one !== key) }, { who: rule.member, outcome: 'allowed', label, reason: '/council allow' }) : now
+      isGranted = now.once.some(one => one.key === key)
+      return isGranted ? logged({ ...now, once: now.once.filter(one => one.key !== key) }, { who: rule.member, outcome: 'allowed', label, reason: '/council allow' }) : now
     })
     if (isGranted) return run()
 
     // The retry brake: first the member, then the person, then nobody until the person writes again.
     const wipes = state.wipes[key] ?? 0
-    if (wipes >= 2) return { deny: denyLockout(rule) }
+    if (wipes >= 2) {
+      await update($, session, now => ({ ...now, refused: { key, label } }))
+      return { deny: denyLockout(rule) }
+    }
 
     let reason = ''
     if (wipes === 0) {
