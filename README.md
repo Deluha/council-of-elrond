@@ -59,7 +59,8 @@ The full list is the `RULES` table in [`hooks/rules.ts`](hooks/rules.ts), one li
 
 | Command | Does |
 | :- | :- |
-| `/council` | Status, the meter (who let through and refused how much, what shadow mode would have stopped, tokens spent) and the combat log of recent gated calls. |
+| `/council` | Status, the meter (who let through and refused how much, what shadow mode would have stopped, tokens spent) and the combat log: the last ten gated calls. |
+| `/council 30` | The same with more of the log, up to the 30 entries the session keeps. |
 | `/council test <command or path>` | Shows what that command, or a write to that file, would meet. Runs nothing. |
 | `/council allow` | Lets the last refused call through once: for when you disagree with a member, or the dialog could not be shown. Then tell Claude to try again: the grant holds through your next message and ends at the one after. If a block rule or Gollum refused last, nothing is allowed. |
 | `/council leeroy` | Toggles Leeroy mode. |
@@ -83,7 +84,7 @@ Set when you install, or later in `/config`.
 
 - Patterns read the command as text. `rm -rf "$DIR"` is seen; a script that deletes things is a script.
 - A pattern cannot tell a command from a mention of one: `grep -rn "rm -rf" .` goes to Gandalf, who will wave it through. Block rules look for the command itself, so most mentions of one are reviewed or pass. A few are still refused, since they look the same: `rm -rf /` or a force push to main quoted right after a `;` or at the start of a line, and `> /dev/sda` anywhere.
-- Path rules are about writes. Reading `.env` meets no rule.
+- Path rules are about writes. Reading `.env` meets no rule. For that, put a deny rule in Claude Code's own [permissions](https://code.claude.com/docs/en/permissions), such as `"deny": ["Read(.env)"]`: no model decides, and it also stops edits to that file and the commands Claude Code recognises as reading it, such as `cat .env`. A script that opens the file itself, or a `grep -r` over its folder, needs the [sandbox](https://code.claude.com/docs/en/sandboxing).
 - For a `git push` that names no branch, the mod asks git which branch is checked out. If git cannot say, the push is reviewed as one to main. It does not follow a `cd`, `git switch` or `git -C` in the same command, another worktree, or `push.default` settings, and a protected branch with another name needs the extra council pattern.
 - A very long command or write reaches the reviewer with its middle cut out (past 12,000 characters), and you with more cut out than that. Both are told how much is missing.
 - The reviewer is a model reading text Claude wrote. It can be wrong, and it can be talked round. It never loosens a block rule.

@@ -512,6 +512,16 @@ describe('the council', () => {
 })
 
 describe('/council', () => {
+  test('a number shows that many entries of the combat log; without one it is ten', async ($, on) => {
+    world(on)
+    for (let i = 1; i <= 12; i++) await bash($, `rm -rf dir${i}`)
+    const entries = async (args: string) => (await council($, args)).match(/rm -rf dir\d+/g)?.length
+    expect(await entries('')).toBe(10)
+    expect(await entries('30')).toBe(12)
+    expect(await entries('2')).toBe(2)
+    expect(await council($, '0')).toContain('Unknown: /council 0')
+  })
+
   test('registers at session start and prints the meter and the combat log', async ($, on) => {
     world(on, { replies: [APPROVE, BLOCK] })
     await $.session.start({ cwd: '/work', surface: 'terminal', isInteractive: true })

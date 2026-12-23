@@ -10,10 +10,10 @@ Versions before 1.0 closed most of these gaps properly and grew to about 14,000 
 | :- | :- | :- | :- | :- | :- |
 | 1 | [Stop block rules firing on a mention](#1-stop-block-rules-firing-on-a-mention) | part of "a mention is read as a command" | ~3 lines | decided | done |
 | 2 | [See a plain `git push` on main](#2-see-a-plain-git-push-on-main) | "a plain `git push` on main is not seen" | ~45 lines | decided | done |
-| 3 | [Point at `permissions.deny` for reads](#3-point-at-permissionsdeny-for-reads) | "reading `.env` meets no rule" (by documentation) | 1 README line | none needed | open |
+| 3 | [Point at `permissions.deny` for reads](#3-point-at-permissionsdeny-for-reads) | "reading `.env` meets no rule" (by documentation) | 1 README line | none needed | done |
 | 4 | [Review shell scripts as they are written](#4-review-shell-scripts-as-they-are-written) | part of "a script is a script" | ~6 lines | none needed | open |
 | 5 | [Remember an approval within a turn](#5-remember-an-approval-within-a-turn-parked) | part of "a review costs a model call" | ~7 lines | decided: not now | parked |
-| 6 | [Show the whole combat log](#6-show-the-whole-combat-log-optional) (optional) | part of "nothing is written to disk" | ~3 lines | none needed | open |
+| 6 | [Show the whole combat log](#6-show-the-whole-combat-log-optional) (optional) | part of "nothing is written to disk" | ~3 lines | none needed | done |
 
 Sizes are source lines; tests and README lines come on top. Items 1 to 4 are in the order worth doing them. Item 5 is parked until the meter shows a need. Item 6 is small enough to fit, but waits on a reason to want it.
 
@@ -83,7 +83,7 @@ The decisions were settled with the owner on 2026-12-10. Each is written under "
 
 ## 3. Point at `permissions.deny` for reads
 
-**Why.** `Read .env`, `cat .env` and `source .env` meet no rule, and the file's contents land in the conversation. Claude Code already has the right tool for this: a `permissions.deny` entry such as `Read(./.env)`. It is enforced by the security boundary, costs no model call, and cannot be talked round.
+**Why.** `Read .env`, `cat .env` and `source .env` meet no rule, and the file's contents land in the conversation. Claude Code already has the right tool for this: a `permissions.deny` entry such as `Read(.env)`. It costs no model call and cannot be talked round. It also blocks edits to that file, and in a shell command it covers the file commands Claude Code recognises (`cat`, `head`, `sed` and so on). The docs do not mention `source`, and they say a script that opens the file, or a `grep -r` over its folder, is not covered: that is the sandbox's job.
 
 This is the mod's whole answer for reads: a council rule for them is [not planned](#not-planned).
 

@@ -92,7 +92,7 @@ export const register: Register = (on, options) => {
   const broken = patterns.filter(([tier, , source]) => typeof source === 'string' && source.trim() !== '' && customRule(tier, source) === undefined).map(([, name]) => name)
 
   on('session.start', async ($, e, next) => {
-    await $.command.register({ name: 'council', description: 'The Council of Elrond: status, meter and combat log', argumentHint: '[test <command> | allow | leeroy]' })
+    await $.command.register({ name: 'council', description: 'The Council of Elrond: status, meter and combat log', argumentHint: '[<number of log entries> | test <command> | allow | leeroy]' })
     return next(e)
   })
 
@@ -108,6 +108,7 @@ export const register: Register = (on, options) => {
     const state = await read($, session)
 
     if (verb === '') return { text: statusText(state, model, isShadow, broken) }
+    if (/^[1-9]\d*$/.test(args)) return { text: statusText(state, model, isShadow, broken, Number(args)) }
 
     if (verb === 'test') {
       const subject = rest.join(' ')

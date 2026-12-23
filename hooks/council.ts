@@ -211,14 +211,14 @@ export const lootFor = (roll: number): string | undefined => LOOT.find(([under])
 
 // What /council prints.
 
-const HELP = 'Commands: /council test <command> · /council allow · /council leeroy'
+const HELP = 'Commands: /council <number of log entries> · /council test <command> · /council allow · /council leeroy'
 
-export const statusText = (state: CouncilState, model: string, isShadow: boolean, broken: readonly string[] = []): string => {
+export const statusText = (state: CouncilState, model: string, isShadow: boolean, broken: readonly string[] = [], count = 10): string => {
   const meter = (Object.keys(MEMBERS) as Member[]).map(id => {
     const tally = state.meter[id] ?? NO_TALLY
     return `  ${MEMBERS[id].name.padEnd(8)} ${tally.approved} let through · ${tally.refused} refused${tally.shadow === 0 ? '' : ` · ${tally.shadow} would have been stopped`}`
   })
-  const log = state.log.slice(-10).map(entry => `  ${entry.outcome.padEnd(8)} ${(MEMBERS[entry.who as Member]?.name ?? 'Gollum').padEnd(8)} ${entry.label}${entry.reason === '' ? '' : `: ${entry.reason}`}`)
+  const log = state.log.slice(-count).map(entry => `  ${entry.outcome.padEnd(8)} ${(MEMBERS[entry.who as Member]?.name ?? 'Gollum').padEnd(8)} ${entry.label}${entry.reason === '' ? '' : `: ${entry.reason}`}`)
   return [
     `The Council of Elrond · reviewer: ${model} · shadow mode ${isShadow ? 'on' : 'off'} · Leeroy mode ${state.isLeeroy ? 'ON (reviews skipped)' : 'off'}`,
     ...broken.map(option => `  ! The ${option} in your settings is not a valid regular expression and is ignored.`),
