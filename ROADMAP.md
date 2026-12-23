@@ -101,7 +101,7 @@ This is the mod's whole answer for reads: a council rule for them is [not planne
 
 **README.** One line under "Limits", one example in Gandalf's row. What stays a limit: a script already in the repository, `python -c`, `make` targets, `package.json` scripts, and anything that is not shell.
 
-**Before merging.** This adds reviews to ordinary work, since most cleanup scripts hold an `rm -r`. Run it in shadow mode on a real project for a few days and look at the meter.
+**Before merging.** This adds reviews to ordinary work, since most cleanup scripts hold an `rm -r`. Run it in shadow mode on a real project for a few days, then look at the meter and at `/council 30` (item 6), which shows whether the refusals were ones you wanted. Shadow mode judges by the reviewer's verdicts, so it also needs the reviewer to see the whole script and the log to tell the truth in shadow mode; both are fixed.
 
 **Done when.** The four table cases pass and no existing test changes.
 

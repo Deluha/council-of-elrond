@@ -8,6 +8,8 @@ Most calls never meet the council: `git status`, an edit to `src/app.ts`, `npm t
 
 ## Install
 
+Requires Claude Code 2.1.287 or later.
+
 At the prompt of a terminal session:
 
 ```
@@ -85,6 +87,8 @@ Set when you install, or later in `/config`.
 - Patterns read the command as text. `rm -rf "$DIR"` is seen; a script that deletes things is a script.
 - A pattern cannot tell a command from a mention of one: `grep -rn "rm -rf" .` goes to Gandalf, who will wave it through. Block rules look for the command itself, so most mentions of one are reviewed or pass. A few are still refused, since they look the same: `rm -rf /` or a force push to main quoted right after a `;` or at the start of a line, and `> /dev/sda` anywhere.
 - Path rules are about writes. Reading `.env` meets no rule. For that, put a deny rule in Claude Code's own [permissions](https://code.claude.com/docs/en/permissions), such as `"deny": ["Read(.env)"]`: no model decides, and it also stops edits to that file and the commands Claude Code recognises as reading it, such as `cat .env`. A script that opens the file itself, or a `grep -r` over its folder, needs the [sandbox](https://code.claude.com/docs/en/sandboxing).
+- Path rules read the file tools (Write, Edit, NotebookEdit). A shell command that writes to the same file, such as `echo KEY=x > .env`, meets no path rule; Gollum still reads its text for secrets.
+- MCP tools are seen only where their input looks like a built-in tool's (`command`, or `file_path` with new content). A database or repository tool that deletes things meets no rule; use Claude Code's permissions for those.
 - For a `git push` that names no branch, the mod asks git which branch is checked out. If git cannot say, the push is reviewed as one to main. It does not follow a `cd`, `git switch` or `git -C` in the same command, another worktree, or `push.default` settings, and a protected branch with another name needs the extra council pattern.
 - A very long command or write reaches the reviewer with its middle cut out (past 12,000 characters), and you with more cut out than that. Both are told how much is missing.
 - The reviewer is a model reading text Claude wrote. It can be wrong, and it can be talked round. It never loosens a block rule.
@@ -105,12 +109,14 @@ tests/council.test.ts
 
 ```sh
 claude plugin test .                 # the tests, against the real engine
-claude plugin validate --strict .    # the manifest and the hooks module, as the engine reads them
+claude plugin validate --strict .    # the manifest and the hooks module, as the engine reads them, and its types
 ```
 
 That is the whole check, and CI runs the same two commands on the latest Claude Code (as the jobs "Test, typecheck, validate" and "Hygiene", the names the rule on `main` requires).
 
-To add a rule: one line in `RULES`, one line in the `COMMANDS` or `PATHS` table of the test. To typecheck in an editor, load the mod once with `claude --plugin-dir .`; Claude Code writes its API types and a `tsconfig.json` beside the mod, and `tsc -p .` works from then on.
+To add a rule: one line in `RULES`, one line in the `COMMANDS` or `PATHS` table of the test. The validate command typechecks the source files. To see the types in an editor as well, which is optional, load the mod once with `claude --plugin-dir .`; Claude Code writes its API types and a `tsconfig.json` beside the mod, and `tsc -p .` works from then on.
+
+What may come next, and what will not, is in [ROADMAP.md](ROADMAP.md).
 
 Do not load the mod into the session you are developing it in: a bug in the gate would gate the fix.
 

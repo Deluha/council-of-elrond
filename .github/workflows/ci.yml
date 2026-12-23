@@ -9,8 +9,8 @@ permissions:
   contents: read
 
 # The two job names are the status checks the rule on main requires. Rename
-# them there first if you rename them here. Nothing typechecks in CI: the API
-# types only exist once Claude Code has loaded the mod (see the README).
+# them there first if you rename them here. The typecheck is part of
+# `claude plugin validate`, in the second job.
 jobs:
   test:
     name: Test, typecheck, validate
