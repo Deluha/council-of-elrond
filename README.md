@@ -2,11 +2,13 @@
 
 A [Claude Code](https://code.claude.com/) mod. Before a risky tool call runs, a council looks at it.
 
-Most calls never meet the council: `git status`, an edit to `src/app.ts`, `npm test` pass untouched, with no model call and no delay. A call that matches a rule (`rm -rf build`, `git reset --hard`, a write to `.env`) goes to the member who watches that kind of thing. The member is one small model call with a checklist and your last message; it approves, refuses, or says it cannot tell. What the council cannot settle comes to you as a loot roll.
+Most calls never meet the council: `git status`, an edit to `src/app.ts`, `npm test` pass untouched, with no model call and no delay. A call that matches a rule (`rm -rf build`, `git reset --hard`, a write to `.env`) goes to the member who watches that kind of thing. The member is one small model call with the call itself, a checklist and your last message; it approves, refuses, or says it cannot tell. What the council cannot settle comes to you as a loot roll.
 
 > **This is a seatbelt, not armour.** The rules are plain patterns over a command's text. They catch honest mistakes: the delete that is wider than you asked for, the force push you did not mean. Anything that wants past a pattern can get past it (a variable, a script file, `eval`). Claude Code's own permissions and sandbox are the security boundary; keep them on.
 
 ## Install
+
+Requires Claude Code 2.1.287 or later.
 
 At the prompt of a terminal session:
 
@@ -27,7 +29,7 @@ To try it for one session from a clone: `claude --plugin-dir ./council-of-elrond
 1. **Gollum** reads what the call would run or write. A token he knows by its shape (an AWS key, a GitHub token, a private key, and a few more) refuses the call. *My precious.*
 2. **No rule matches:** the call runs. The council never sees it.
 3. **A block rule matches:** refused. *You shall not pass.* No review and no override: `rm -rf /`, a force push to main, a write into `.ssh` or into git's own files.
-4. **A council rule matches:** the rule's member reviews it.
+4. **A council rule matches:** the rule's member reviews it. A call that meets several rules gets one review, by the first rule's member, on all of them.
    - **Approve:** it runs.
    - **Refuse:** Claude is told who refused and why, and to narrow the call or explain itself.
    - **Unsure, or no answer** (a timeout, an error, a reply that is not a verdict): it comes to you.
@@ -41,7 +43,7 @@ Whatever fails along the way, the call does not run.
 | Member | Watches | Examples |
 | :- | :- | :- |
 | Gandalf | destructive operations | `rm -r`, `find -delete`, `git clean -f`, `curl … \| sh`, `sudo`, `chmod -R` |
-| Aragorn | git history | force push, a push to main, `reset --hard`, `checkout -- .`, `branch -D`, `stash drop`, `--no-verify` |
+| Aragorn | git history | force push, a push to main (a plain `git push` too, when main is checked out), `reset --hard`, `checkout -- .`, `branch -D`, `stash drop`, `--no-verify` |
 | Gimli | data, infrastructure, releases | `DROP TABLE`, a `DELETE` with no `WHERE`, `terraform apply`, `kubectl delete`, `docker system prune`, `npm publish` |
 | Legolas | sensitive files | writes to `.env`, CI workflows, key files, git hooks, shell profiles |
 | Gollum | secrets | token shapes in a command or in what a call writes. No model: a pattern match refuses. |
@@ -59,12 +61,15 @@ The full list is the `RULES` table in [`hooks/rules.ts`](hooks/rules.ts), one li
 
 | Command | Does |
 | :- | :- |
-| `/council` | Status, the meter (who let through and refused how much, tokens spent) and the combat log of recent gated calls. |
-| `/council test <command or path>` | Shows what that command or file path would meet. Runs nothing. |
+| `/council` | Status, the meter (who let through and refused how much, what shadow mode would have stopped, tokens spent) and the combat log: the last ten gated calls. |
+| `/council 30` | The same with more of the log, up to the 30 entries the session keeps. |
+| `/council test <command or path>` | Shows what that command, or a write to that file, would meet. Runs nothing. |
 | `/council allow` | Lets the last refused call through once: for when you disagree with a member, or the dialog could not be shown. Then tell Claude to try again: the grant holds through your next message and ends at the one after. If a block rule or Gollum refused last, nothing is allowed. |
 | `/council leeroy` | Toggles Leeroy mode. |
 
 `allow` and `leeroy` only work when you send them yourself, from the prompt or from a Remote Control client. Claude, a plugin, a script or a headless run cannot, and a headless prompt does not lift a lockout either.
+
+What `/council` prints has been checked in the terminal. Whether the web client shows it, and whether `allow` typed there counts as yours, has not been checked yet.
 
 ## Options
 
@@ -73,16 +78,19 @@ Set when you install, or later in `/config`.
 | Option | Default | |
 | :- | :- | :- |
 | Reviewer model | `sonnet` | `haiku` is faster and cheaper; `opus` is more careful. |
-| Shadow mode | off | The council reviews and logs, and a toast says what it would have stopped, but nothing is refused. Block rules and Gollum still hold. Good for the first days. |
+| Shadow mode | off | The council reviews and logs, and a toast says what it would have stopped or brought to you, but nothing is refused. Block rules and Gollum still hold. Good for the first days. |
 | Extra council pattern | none | A regular expression. A shell command it matches goes to the council. `\bmake\s+deploy\b` |
 | Extra block pattern | none | A regular expression. A shell command it matches is refused outright. `/council` tells you if a pattern does not compile. |
 
 ## Limits
 
 - Patterns read the command as text. `rm -rf "$DIR"` is seen; a script that deletes things is a script.
-- A pattern cannot tell a command from a mention of one: `grep -rn "rm -rf" .` goes to Gandalf, who will wave it through.
-- Path rules are about writes. Reading `.env` meets no rule.
-- A plain `git push` while you are on main is not seen as a push to main; only a push that names `main` or `master` is.
+- A pattern cannot tell a command from a mention of one: `grep -rn "rm -rf" .` goes to Gandalf, who will wave it through. Block rules look for the command itself, so most mentions of one are reviewed or pass. A few are still refused, since they look the same: `rm -rf /` or a force push to main quoted right after a `;` or at the start of a line, and `> /dev/sda` anywhere.
+- Path rules are about writes. Reading `.env` meets no rule. For that, put a deny rule in Claude Code's own [permissions](https://code.claude.com/docs/en/permissions), such as `"deny": ["Read(.env)"]`: no model decides, and it also stops edits to that file and the commands Claude Code recognises as reading it, such as `cat .env`. A script that opens the file itself, or a `grep -r` over its folder, needs the [sandbox](https://code.claude.com/docs/en/sandboxing).
+- Path rules read the file tools (Write, Edit, NotebookEdit). A shell command that writes to the same file, such as `echo KEY=x > .env`, meets no path rule; Gollum still reads its text for secrets.
+- MCP tools are seen only where their input looks like a built-in tool's (`command`, or `file_path` with new content). A database or repository tool that deletes things meets no rule; use Claude Code's permissions for those.
+- For a `git push` that names no branch, the mod asks git which branch is checked out. If git cannot say, the push is reviewed as one to main. It does not follow a `cd`, `git switch` or `git -C` in the same command, another worktree, or `push.default` settings, and a protected branch with another name needs the extra council pattern.
+- A very long command or write reaches the reviewer with its middle cut out (past 12,000 characters), and you with more cut out than that. Both are told how much is missing.
 - The reviewer is a model reading text Claude wrote. It can be wrong, and it can be talked round. It never loosens a block rule.
 - A review costs one short model call (about a thousand tokens) and a few seconds. Only gated calls pay it.
 - Nothing is written to disk. The combat log lives with the session.
@@ -101,12 +109,14 @@ tests/council.test.ts
 
 ```sh
 claude plugin test .                 # the tests, against the real engine
-claude plugin validate --strict .    # the manifest and the hooks module, as the engine reads them
+claude plugin validate --strict .    # the manifest and the hooks module, as the engine reads them, and its types
 ```
 
 That is the whole check, and CI runs the same two commands on the latest Claude Code (as the jobs "Test, typecheck, validate" and "Hygiene", the names the rule on `main` requires).
 
-To add a rule: one line in `RULES`, one line in the `COMMANDS` or `PATHS` table of the test. To typecheck in an editor, load the mod once with `claude --plugin-dir .`; Claude Code writes its API types and a `tsconfig.json` beside the mod, and `tsc -p .` works from then on.
+To add a rule: one line in `RULES`, one line in the `COMMANDS` or `PATHS` table of the test. The validate command typechecks the source files. To see the types in an editor as well, which is optional, load the mod once with `claude --plugin-dir .`; Claude Code writes its API types and a `tsconfig.json` beside the mod, and `tsc -p .` works from then on.
+
+What may come next, and what will not, is in [ROADMAP.md](ROADMAP.md).
 
 Do not load the mod into the session you are developing it in: a bug in the gate would gate the fix.
 

@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- The reviewer and the loot roll see the whole call, or are told how much of it was cut.
+- The combat log, the meter and `/council test` say what happened, shadow mode included.
+- Block rules look for the command itself, so quoting `git push --force origin main` or a `dd` line in a message no longer refuses the call. A `dd` that does not start its command is no longer matched.
+- A `git push` that names no branch is treated by the branch checked out, which the mod asks git for.
+- `/council <number>` shows that many entries of the combat log.
+- The README states the oldest Claude Code version that works, and more of the limits.
+
 ## 1.0.0
 
 A rewrite. The mod is now three source files and one test file.

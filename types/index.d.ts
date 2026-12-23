@@ -21,7 +21,8 @@ export type CouncilState = {
   /** The last refused call: what `/council allow` lets through. No key: a block rule or Gollum refused it, so nothing does. */
   refused?: { key?: string; label: string }
   log: CouncilEntry[]
-  meter: Record<string, { approved: number; refused: number }>
+  /** Per member. `shadow` is what shadow mode let run and the council would have stopped. */
+  meter: Record<string, { approved: number; refused: number; shadow: number }>
   tokens: number
 }
 

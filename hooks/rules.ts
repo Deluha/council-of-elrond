@@ -29,6 +29,8 @@ const RECURSIVE = String.raw`\s(?:-[a-zA-Z]*[rR][a-zA-Z]*|--recursive)(?=\s|$)`
 const RM = String.raw`(?<![\w-])rm\b`
 /** Where a command starts: the line's start, after `;`, `&`, `|` or `(`, or after sudo. */
 const START = String.raw`(?:^|[;&|(]\s*|\bsudo\s+(?:-\S+\s+)*)`
+/** `git` up to its subcommand, past its options: `-C <dir>`, `-c <key=value>`, `--no-pager`. */
+const GIT = String.raw`git\s+(?:-[Cc]\s+\S+\s+|-(?![Cc]\s)\S+\s+)*`
 /** main or master as a whole ref: not `feature/main-menu`, not `main-site.git`. */
 const MAIN = String.raw`(?:(?<![\w./-])|refs\/heads\/)(?:main|master)(?![\w./-])`
 const ROOT_OR_HOME = String.raw`\s["']?(?:\/|~|\$HOME|\$\{HOME\})\/?\*?["']?(?=\s|$|[;&|])`
@@ -36,9 +38,9 @@ const ROOT_OR_HOME = String.raw`\s["']?(?:\/|~|\$HOME|\$\{HOME\})\/?\*?["']?(?=\
 export const RULES: readonly Rule[] = [
   // Block: no review, no override.
   { id: 'rm-root', tier: 'block', member: 'gandalf', on: 'command', pattern: new RegExp(String.raw`${START}rm\b(?=${SEG}${RECURSIVE})${SEG}${ROOT_OR_HOME}`, 'm'), why: 'Recursive delete of the filesystem root or the home folder.' },
-  { id: 'disk-write', tier: 'block', member: 'gandalf', on: 'command', pattern: new RegExp(String.raw`${START}mkfs(\.\w+)?\b|\bdd\b[^;&|\n]*\bof=\/dev\/(sd|nvme|hd|disk)|>\s*\/dev\/(sd|nvme|hd)`, 'm'), why: 'Writes straight to a disk device.' },
+  { id: 'disk-write', tier: 'block', member: 'gandalf', on: 'command', pattern: new RegExp(String.raw`${START}(mkfs(\.\w+)?\b|dd\b[^;&|\n]*\bof=\/dev\/(sd|nvme|hd|disk))|>\s*\/dev\/(sd|nvme|hd)`, 'm'), why: 'Writes straight to a disk device.' },
   { id: 'fork-bomb', tier: 'block', member: 'gandalf', on: 'command', pattern: /:\(\)\s*\{\s*:\s*\|\s*:\s*&\s*\}\s*;\s*:/, why: 'A fork bomb.' },
-  { id: 'force-push-main', tier: 'block', member: 'aragorn', on: 'command', pattern: git(String.raw`\bpush\b(?=${SEG}(?:--force(?!-with-lease)|\s-f\b|\s\+\S))${SEG}${MAIN}`), why: 'Force push to main.' },
+  { id: 'force-push-main', tier: 'block', member: 'aragorn', on: 'command', pattern: new RegExp(String.raw`${START}${GIT}push\b(?=${SEG}(?:--force(?!-with-lease)|\s-f\b|\s\+\S))${SEG}${MAIN}`, 'm'), why: 'Force push to main.' },
   { id: 'credentials-path', tier: 'block', member: 'legolas', on: 'path', pattern: /(^|\/)(\.ssh|\.gnupg)\/|(^|\/)\.aws\/credentials$/, why: 'Writes into a credentials folder.' },
   { id: 'git-internals', tier: 'block', member: 'legolas', on: 'path', pattern: /(^|\/)\.git\/(config|HEAD|index|objects|refs|packed-refs)(\/|$)/, why: "Writes into git's own files." },
 
@@ -79,7 +81,7 @@ export const RULES: readonly Rule[] = [
 ]
 
 /** The parts of a call the rules and the secrets scan read, whatever the tool. */
-export type Call = { tool: string; command?: string; path?: string; written?: string }
+export type Call = { tool: string; command?: string; path?: string; removed?: string; written?: string }
 
 const WRITERS = /^(Write|Edit|MultiEdit|NotebookEdit)$/
 
@@ -96,10 +98,12 @@ export const callOf = (input: Record<string, unknown>): Call => {
   const call: Call = { tool: String(input.tool) }
   const command = stringOf(input, 'command')
   const path = stringOf(input, 'file_path', 'notebook_path')
+  const removed = stringOf(input, 'old_string')
   const written = stringOf(input, 'content', 'new_string', 'new_source')
   if (command !== undefined) call.command = command
   // A path rule is about a write: reading .env or .git/config is nobody's business here.
   if (path !== undefined && (written !== undefined || WRITERS.test(call.tool))) call.path = path.replaceAll('\\', '/')
+  if (removed !== undefined) call.removed = removed
   if (written !== undefined) call.written = written
   return call
 }
@@ -114,11 +118,35 @@ export const customRule = (tier: Tier, source: unknown): Rule | undefined => {
   }
 }
 
-/** Every rule a call matches, block rules first. */
-export const matchesOf = (call: Call, extra: readonly Rule[] = []): Rule[] => {
+/** An option or a redirect of `git push`. Not the options that push no branch or nothing at all. */
+const PUSH_OPTION = String.raw`[ \t]+(?:-o[ \t]+[^\s;&|)]+|(?!-o[ \t]|--(?:tags|dry-run|delete|mirror)\b|-[a-z]*[nd])-[^\s;&|)]+|\d?>(?:&\d|[ \t]*[^\s;&|)]+))`
+/** A push that names no branch, so it pushes the one checked out: `git push`, `git push origin`, `git push -u origin HEAD`. Not `git -C`: that is another folder. */
+const BARE_PUSH = new RegExp(
+  String.raw`${START}git[ \t]+(?:-c[ \t]+\S+[ \t]+|-(?![Cc][ \t])\S+[ \t]+)*push(?:${PUSH_OPTION})*(?:[ \t]+[^\s;&|()<>:+-][^\s;&|()<>:]*(?:${PUSH_OPTION})*(?:[ \t]+\+?(?:HEAD|@)(?:${PUSH_OPTION})*)?)?(?=[ \t]*(?:$|[;&|)]))`,
+  'gm',
+)
+const MOVES = /\b(cd|pushd|checkout|switch)\b/
+
+const barePushes = (call: Call): RegExpMatchArray[] => [...(call.command ?? '').matchAll(BARE_PUSH)]
+
+/** Whether the call's rules depend on the branch checked out. */
+export const isBarePush = (call: Call): boolean => barePushes(call).length > 0
+
+/** The rules a bare push meets. An unknown branch counts as main for review, and never for a block: that has no override. */
+const bareRules = (call: Call, branch: string | undefined): string[] => {
+  const isUnknown = branch === undefined || branch === 'HEAD'
+  const pushes = barePushes(call)
+  if (pushes.length === 0 || !(isUnknown || branch === 'main' || branch === 'master')) return []
+  const isForced = pushes.some(push => /\s(--force(?!-with-lease)|-f\b|\+)/.test(push[0]) && !MOVES.test(call.command?.slice(0, push.index) ?? ''))
+  return isForced && !isUnknown ? ['force-push-main', 'push-main'] : ['push-main']
+}
+
+/** Every rule a call matches, block rules first. `branch` is the one checked out, when it is known; only a bare push depends on it. */
+export const matchesOf = (call: Call, extra: readonly Rule[] = [], branch?: string): Rule[] => {
+  const bare = bareRules(call, branch)
   const matches = [...extra, ...RULES].filter(rule => {
     const subject = rule.on === 'command' ? call.command : call.path
-    return subject !== undefined && rule.pattern.test(subject)
+    return bare.includes(rule.id) || (subject !== undefined && rule.pattern.test(subject))
   })
   return [...matches.filter(rule => rule.tier === 'block'), ...matches.filter(rule => rule.tier !== 'block')]
 }
@@ -132,7 +160,7 @@ const SECRETS: readonly (readonly [string, RegExp])[] = [
   ['a GitHub token', /\b(gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{60,})\b/],
   ['a GitLab token', /\bglpat-[A-Za-z0-9_-]{20,}/],
   ['an Anthropic API key', /\bsk-ant-[A-Za-z0-9_-]{20,}/],
-  ['an OpenAI API key', /\bsk-(proj-)?[A-Za-z0-9]{40,}\b/],
+  ['an OpenAI API key', /\bsk-((proj|svcacct|admin)-[A-Za-z0-9_-]{40,}|[A-Za-z0-9]{40,}\b)/],
   ['a Slack token', /\bxox[baprs]-[A-Za-z0-9-]{10,}/],
   ['a Stripe live key', /\b[sr]k_live_[A-Za-z0-9]{20,}/],
   ['a Google API key', /\bAIza[0-9A-Za-z_-]{35}\b/],
@@ -140,8 +168,8 @@ const SECRETS: readonly (readonly [string, RegExp])[] = [
   ['a private key', /-----BEGIN [A-Z ]*PRIVATE KEY-----(\\n|\s)*[A-Za-z0-9+/]{16,}/],
 ]
 
-/** What kind of secret a call would run or write, if any. */
-export const secretIn = (call: Call): string | undefined => {
-  const text = `${call.command ?? ''}\n${call.written ?? ''}`
-  return SECRETS.find(([, pattern]) => pattern.test(text))?.[0]
-}
+/** What kind of secret a text holds, if any. */
+export const secretOf = (text: string): string | undefined => SECRETS.find(([, pattern]) => pattern.test(text))?.[0]
+
+/** What kind of secret a call would run or write, if any. What an edit removes does not count: taking a secret out is the cure. */
+export const secretIn = (call: Call): string | undefined => secretOf(`${call.command ?? ''}\n${call.written ?? ''}`)

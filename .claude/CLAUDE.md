@@ -11,7 +11,7 @@ claude plugin validate --strict .    # the manifest and the hooks module
 
 - That is the whole gate; CI runs the same two. Run both before saying a change is done.
 - There is no single-test filter and no linter. All tests are in `tests/council.test.ts`, so run the lot.
-- Nothing typechecks in CI. The README says how to typecheck in an editor.
+- `validate --strict` also typechecks the hooks module, here and in CI. The README's editor setup is optional.
 
 ## Working here
 

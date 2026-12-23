@@ -8,12 +8,12 @@ Versions before 1.0 closed most of these gaps properly and grew to about 14,000 
 
 | # | Item | Closes | Size | Decision | Status |
 | :- | :- | :- | :- | :- | :- |
-| 1 | [Stop block rules firing on a mention](#1-stop-block-rules-firing-on-a-mention) | part of "a mention is read as a command" | ~3 lines | decided | open |
-| 2 | [See a plain `git push` on main](#2-see-a-plain-git-push-on-main) | "a plain `git push` on main is not seen" | ~20 lines | decided | open |
-| 3 | [Point at `permissions.deny` for reads](#3-point-at-permissionsdeny-for-reads) | "reading `.env` meets no rule" (by documentation) | 1 README line | none needed | open |
+| 1 | [Stop block rules firing on a mention](#1-stop-block-rules-firing-on-a-mention) | part of "a mention is read as a command" | ~3 lines | decided | done |
+| 2 | [See a plain `git push` on main](#2-see-a-plain-git-push-on-main) | "a plain `git push` on main is not seen" | ~45 lines | decided | done |
+| 3 | [Point at `permissions.deny` for reads](#3-point-at-permissionsdeny-for-reads) | "reading `.env` meets no rule" (by documentation) | 1 README line | none needed | done |
 | 4 | [Review shell scripts as they are written](#4-review-shell-scripts-as-they-are-written) | part of "a script is a script" | ~6 lines | none needed | open |
 | 5 | [Remember an approval within a turn](#5-remember-an-approval-within-a-turn-parked) | part of "a review costs a model call" | ~7 lines | decided: not now | parked |
-| 6 | [Show the whole combat log](#6-show-the-whole-combat-log-optional) (optional) | part of "nothing is written to disk" | ~3 lines | none needed | open |
+| 6 | [Show the whole combat log](#6-show-the-whole-combat-log-optional) (optional) | part of "nothing is written to disk" | ~3 lines | none needed | done |
 
 Sizes are source lines; tests and README lines come on top. Items 1 to 4 are in the order worth doing them. Item 5 is parked until the meter shows a need. Item 6 is small enough to fit, but waits on a reason to want it.
 
@@ -39,19 +39,21 @@ The decisions were settled with the owner on 2026-12-10. Each is written under "
 | `echo "never run git push --force origin main"` | `force-push-main`, blocked |
 | `git commit -m "docs: say dd of=/dev/sda is blocked"` | `disk-write`, blocked |
 
-`rm-root` does not have the problem: it is anchored to where a command starts (`START`). The other two are not.
+`rm-root` has less of the problem: it is anchored to where a command starts (`START`), and the other two are not. An anchor does not end it. `echo "a; rm -rf /"` and a heredoc line that starts with `rm -rf /` are still blocked, and telling those apart needs a shell parser.
 
 **Decided.** The anchored pattern also reads git options that take a value (`-C <dir>`, `-c <k=v>`), so `git -C repo push --force origin main` stays blocked. A plain anchor would have narrowed a block rule for a form Claude really writes. What the tighter pattern still misses (a quoted path with spaces, `then git push -f origin main`) falls to the unanchored `force-push` and `push-main` council rules: it is reviewed, never let through.
 
 **Do.** In `hooks/rules.ts`:
 
 - `force-push-main`: `push` must be git's subcommand at the start of a command (`START`, `git`, options including `-C <dir>` and `-c <k=v>`, then `push`), not any `push` later in the segment.
-- `disk-write`: put `START` before the `dd` branch, as the `mkfs` branch already has.
+- Give it the `m` flag. Without it `START` finds only the first line, and a force push to main on a later line of a command would leave the block tier.
+- `disk-write`: put `START` before the `dd` branch, as the `mkfs` branch already has. The third branch, `> /dev/sda`, stays as it is: a redirect does not come at the start of a command, so `echo "writes > /dev/sda are blocked"` is still blocked.
+- No council rule stands behind `disk-write`. A `dd` to a disk that does not start its command (`nohup dd …`, `then dd …`) now meets no rule.
 - Leave the council rules alone. `force-push` and `push-main` stay unanchored, so a mention still goes to Aragorn; anchoring `rm-recursive` would lose `xargs rm -r` and `then rm -rf` to save a cheap review.
 
-**Tests.** `COMMANDS` lines for the four commands above, each expecting the council rule it falls to (or passing, for the `dd` one). Two more that must be blocked: `git -C repo push --force origin main` and `git -c k=v push -f origin main`. The existing lines for `git push --force origin main`, `git push -f origin refs/heads/main` and `sudo mkfs.ext4 /dev/sdb1` must still hold.
+**Tests.** `COMMANDS` lines for the four commands above, each expecting the council rule it falls to (or passing, for the `dd` one). Two more that must be blocked: `git -C repo push --force origin main` and `git -c k=v push -f origin main`. The existing lines for `git push --force origin main`, `git push -f origin refs/heads/main` and `sudo mkfs.ext4 /dev/sdb1` must still hold. One each with the command on a second line.
 
-**README.** One line under "Limits": a mention costs a review; it is never blocked outright.
+**README.** One line under "Limits": most mentions are reviewed or pass, and which are still refused.
 
 **Done when.** The four commands are no longer blocked, every existing block test passes unchanged, and a real force push to main is still refused, with or without `-C` or `-c`.
 
@@ -64,8 +66,6 @@ The decisions were settled with the owner on 2026-12-10. Each is written under "
 - The mod may run one process, `git rev-parse`, in `hooks/register.ts` only, and only for a push that names no branch.
 - A bare force push becomes `force-push-main`, a block, only when the branch is known to be `main` or `master`.
 - An unknown branch (git fails, times out, detached HEAD) counts as main for review: the push meets `push-main` and goes to Aragorn. It never becomes a block, since a block has no override and this one would rest on a guess.
-
-**Check first.** That the test world can answer a `process.run` event. The installed engine still lists `process.run` among its capability names (seen on 2026-12-10), so `$.process.run` very likely exists; the test event was not confirmed. Write the first gate test before anything else. If the world cannot answer it, this item is blocked: say so and stop.
 
 **Do.**
 
@@ -83,7 +83,7 @@ The decisions were settled with the owner on 2026-12-10. Each is written under "
 
 ## 3. Point at `permissions.deny` for reads
 
-**Why.** `Read .env`, `cat .env` and `source .env` meet no rule, and the file's contents land in the conversation. Claude Code already has the right tool for this: a `permissions.deny` entry such as `Read(./.env)`. It is enforced by the security boundary, costs no model call, and cannot be talked round.
+**Why.** `Read .env`, `cat .env` and `source .env` meet no rule, and the file's contents land in the conversation. Claude Code already has the right tool for this: a `permissions.deny` entry such as `Read(.env)`. It costs no model call and cannot be talked round. It also blocks edits to that file, and in a shell command it covers the file commands Claude Code recognises (`cat`, `head`, `sed` and so on). The docs do not mention `source`, and they say a script that opens the file, or a `grep -r` over its folder, is not covered: that is the sandbox's job.
 
 This is the mod's whole answer for reads: a council rule for them is [not planned](#not-planned).
 
@@ -101,7 +101,7 @@ This is the mod's whole answer for reads: a council rule for them is [not planne
 
 **README.** One line under "Limits", one example in Gandalf's row. What stays a limit: a script already in the repository, `python -c`, `make` targets, `package.json` scripts, and anything that is not shell.
 
-**Before merging.** This adds reviews to ordinary work, since most cleanup scripts hold an `rm -r`. Run it in shadow mode on a real project for a few days and look at the meter.
+**Before merging.** This adds reviews to ordinary work, since most cleanup scripts hold an `rm -r`. Run it in shadow mode on a real project for a few days, then look at the meter and at `/council 30` (item 6), which shows whether the refusals were ones you wanted. Shadow mode judges by the reviewer's verdicts, so it also needs the reviewer to see the whole script and the log to tell the truth in shadow mode; both are fixed.
 
 **Done when.** The four table cases pass and no existing test changes.
 
