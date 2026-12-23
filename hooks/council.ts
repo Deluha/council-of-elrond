@@ -155,20 +155,26 @@ export const questionOf = (rules: Matched, call: Call, reason: string): string =
 
 // Session state, changed only here.
 
+const NO_TALLY = { approved: 0, refused: 0, shadow: 0 }
+
 export const logged = (state: CouncilState, entry: CouncilEntry): CouncilState => {
-  const tally = state.meter[entry.who] ?? { approved: 0, refused: 0 }
-  const isRefused = entry.outcome === 'refused' || entry.outcome === 'blocked'
+  const tally = state.meter[entry.who] ?? NO_TALLY
+  const column = entry.outcome === 'shadow' ? 'shadow' : entry.outcome === 'refused' || entry.outcome === 'blocked' ? 'refused' : 'approved'
   return {
     ...state,
     log: [...state.log, entry].slice(-MAX_LOG),
-    meter: { ...state.meter, [entry.who]: { approved: tally.approved + (isRefused ? 0 : 1), refused: tally.refused + (isRefused ? 1 : 0) } },
+    meter: { ...state.meter, [entry.who]: { ...tally, [column]: tally[column] + 1 } },
   }
 }
 
-/** A refusal: one more wipe on that call, and the call `/council allow` would let through. */
-export const wiped = (state: CouncilState, key: string, label: string): CouncilState => ({
+/**
+ * A refusal: one more wipe on that call, and the call `/council allow` would
+ * let through. `seen` is the count the call started from: of two identical
+ * calls refused together only the first is a wipe, so the person is still asked.
+ */
+export const wiped = (state: CouncilState, key: string, label: string, seen: number): CouncilState => ({
   ...state,
-  wipes: { ...state.wipes, [key]: (state.wipes[key] ?? 0) + 1 },
+  wipes: (state.wipes[key] ?? 0) === seen ? { ...state.wipes, [key]: seen + 1 } : state.wipes,
   refused: { key, label },
 })
 
@@ -209,8 +215,8 @@ const HELP = 'Commands: /council test <command> · /council allow · /council le
 
 export const statusText = (state: CouncilState, model: string, isShadow: boolean, broken: readonly string[] = []): string => {
   const meter = (Object.keys(MEMBERS) as Member[]).map(id => {
-    const tally = state.meter[id] ?? { approved: 0, refused: 0 }
-    return `  ${MEMBERS[id].name.padEnd(8)} ${tally.approved} let through · ${tally.refused} refused`
+    const tally = state.meter[id] ?? NO_TALLY
+    return `  ${MEMBERS[id].name.padEnd(8)} ${tally.approved} let through · ${tally.refused} refused${tally.shadow === 0 ? '' : ` · ${tally.shadow} would have been stopped`}`
   })
   const log = state.log.slice(-10).map(entry => `  ${entry.outcome.padEnd(8)} ${(MEMBERS[entry.who as Member]?.name ?? 'Gollum').padEnd(8)} ${entry.label}${entry.reason === '' ? '' : `: ${entry.reason}`}`)
   return [
@@ -229,11 +235,16 @@ export const statusText = (state: CouncilState, model: string, isShadow: boolean
   ].join('\n')
 }
 
-export const testText = (command: string, rule: Rule | undefined, secret: string | undefined): string => {
-  if (command === '') return 'Usage: /council test <command or file path>'
+/** `onCommand` and `onPath` are the rules the subject meets as a command, and as a file that is written to. */
+export const testText = (subject: string, onCommand: readonly Rule[], onPath: Rule | undefined, secret: string | undefined): string => {
+  if (subject === '') return 'Usage: /council test <command or file path>'
   if (secret !== undefined) return `refused: Gollum would find ${secret} in it.`
-  if (rule === undefined) return 'passes: no rule matches, the council never sees it.'
-  return rule.tier === 'block' ? `blocked by ${rule.id}: ${rule.why}` : `goes to ${MEMBERS[rule.member].name} (${rule.id}): ${rule.why}`
+  const meets = (rule: Rule): string => (rule.tier === 'block' ? `blocked by ${rule.id}: ${rule.why}` : `goes to ${MEMBERS[rule.member].name} (${rule.id}): ${rule.why}`)
+  const [first, ...others] = onCommand
+  if (first?.tier === 'block') return meets(first)
+  if (first !== undefined) return [meets(first), ...others.map(rule => `also judged on (${rule.id}): ${rule.why}`)].join('\n')
+  if (onPath === undefined) return 'passes: no rule matches, the council never sees it.'
+  return `As a command it passes. As a file, a write to it ${onPath.tier === 'block' ? 'is ' : ''}${meets(onPath)} Reading it meets no rule.`
 }
 
 export const TEXT = {
@@ -245,7 +256,8 @@ export const TEXT = {
   leeroyOff: 'Leeroy mode off. The council reviews again.',
   leeroyStatus: 'council: Leeroy mode',
   reviewing: (member: Member): string => `${MEMBERS[member].name} is weighing the call…`,
-  shadow: (member: Member, label: string): string => `Shadow mode: ${MEMBERS[member].name} would not have let ${label} through`,
+  shadow: (member: Member, label: string, isRefusal: boolean): string =>
+    isRefusal ? `Shadow mode: ${MEMBERS[member].name} would not have let ${label} through` : `Shadow mode: ${MEMBERS[member].name} could not settle it, so ${label} would have come to you`,
   rollHeader: 'Loot roll',
   loot: (item: string): string => `Loot: ${item}`,
   unknown: (args: string): string => `Unknown: /council ${args}\n${HELP}`,

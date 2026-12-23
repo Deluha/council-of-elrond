@@ -134,7 +134,7 @@ const SECRETS: readonly (readonly [string, RegExp])[] = [
   ['a GitHub token', /\b(gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{60,})\b/],
   ['a GitLab token', /\bglpat-[A-Za-z0-9_-]{20,}/],
   ['an Anthropic API key', /\bsk-ant-[A-Za-z0-9_-]{20,}/],
-  ['an OpenAI API key', /\bsk-(proj-)?[A-Za-z0-9]{40,}\b/],
+  ['an OpenAI API key', /\bsk-((proj|svcacct|admin)-[A-Za-z0-9_-]{40,}|[A-Za-z0-9]{40,}\b)/],
   ['a Slack token', /\bxox[baprs]-[A-Za-z0-9-]{10,}/],
   ['a Stripe live key', /\b[sr]k_live_[A-Za-z0-9]{20,}/],
   ['a Google API key', /\bAIza[0-9A-Za-z_-]{35}\b/],

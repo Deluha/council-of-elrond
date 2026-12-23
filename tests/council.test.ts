@@ -180,6 +180,13 @@ describe('rules', () => {
     expect(secretIn({ tool: 'Write', path: 'k', written: ['-----BEGIN RSA PRIVATE', ' KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQ'].join('') })).toBe('a private key')
   })
 
+  test('Gollum knows an OpenAI key in the old form and the new, and leaves a long dashed name alone', async () => {
+    for (const key of [['sk-', 'a1B2'.repeat(12)], ['sk-', 'proj-', 'a1B2_c3-D4'.repeat(12)], ['sk-', 'svcacct-', 'a1-B2_'.repeat(12)]]) {
+      expect(secretIn({ tool: 'Bash', command: `export K=${key.join('')}` })).toBe('an OpenAI API key')
+    }
+    expect(secretIn({ tool: 'Bash', command: `ls sk-${'long-name-'.repeat(8)}` })).toBe(undefined)
+  })
+
   test('a reply is a verdict only as the JSON asked for', async () => {
     expect(verdictOf('Sure: {"verdict":"block","reason":"Too wide."}')).toEqual({ verdict: 'block', reason: 'Too wide.' })
     expect(verdictOf('{"verdict":"yes"}')).toBe(undefined)
@@ -230,6 +237,12 @@ describe('the gate', () => {
     const { deny } = await ($ as unknown as Engine).tool.call({ tool: 'Write', file_path: '/work/.env', content: 'DEBUG=1' })
     expect(deny).toContain('Legolas refused')
     expect(w.ran).toEqual([])
+  })
+
+  test('the state failing does not swallow what the person types', async ($, on) => {
+    world(on)
+    on('state.set', () => ({ deny: 'state is down' }))
+    expect(await person($, 'hello')).toEqual({ text: 'hello' })
   })
 
   for (const event of ['state.set', 'state.get'] as const) {
@@ -331,6 +344,13 @@ describe('the council', () => {
     await council($, 'allow')
     expect((await edit($, file, 'run: npm test', '')).deny).toContain('Legolas refused')
     expect(await edit($, file, 'run: npm audit', '')).toEqual({ result: 'ran' })
+  })
+
+  test('two identical calls refused together are one wipe: the next try still comes to the person', async ($, on) => {
+    const w = world(on, { replies: [BLOCK], answer: NEED })
+    await Promise.all([bash($, 'rm -rf build'), bash($, 'rm -rf build')])
+    expect(await bash($, 'rm -rf build')).toEqual({ result: 'ran' })
+    expect(w.asked.length).toBe(1)
   })
 
   test('taking a secret out of a file is not refused by Gollum, and the secret reaches neither the reviewer nor the question', async ($, on) => {
@@ -442,6 +462,23 @@ describe('/council', () => {
     expect(text).toMatch(/Aragorn +0 let through · 1 refused/)
     expect(text).toMatch(/refused +Aragorn +git reset --hard: Wider than asked\./)
     expect(text).toContain('2,000 reviewer tokens spent')
+  })
+
+  test('a lockout is in the log and the meter', async ($, on) => {
+    world(on, { replies: [BLOCK], answer: PASS })
+    for (let i = 0; i < 3; i++) await bash($, 'rm -rf build')
+    const text = await council($)
+    expect(text).toMatch(/Gandalf +0 let through · 3 refused/)
+    expect(text).toContain('rm -rf build: raid lockout')
+  })
+
+  test('test names every rule, and keeps a command apart from a write to a path', async ($, on) => {
+    world(on)
+    expect(await council($, 'test rm -rf build && terraform destroy')).toMatch(/goes to Gandalf \(rm-recursive\).*\(terraform\)/s)
+    const read = await council($, 'test cat server.pem')
+    expect(read).toContain('As a command it passes')
+    expect(read).toContain('a write to it goes to Legolas (key-file)')
+    expect(await council($, 'test .git/config')).toContain('a write to it is blocked by git-internals')
   })
 
   test('test shows what a command or a path would meet, and runs nothing', async ($, on) => {
@@ -559,6 +596,14 @@ describe('options', () => {
     expect(w.toasts[0]).toContain('Gandalf would not have let rm -rf build through')
     expect((await bash($, 'rm -rf /')).deny).toContain('You shall not pass')
     expect(await council($)).toMatch(/shadow +Gandalf +rm -rf build/)
+  })
+
+  test('shadow mode: what would have been stopped is counted apart, and an unsure member is not a refusal', { options: { shadowMode: true } }, async ($, on) => {
+    const w = world(on, { replies: [BLOCK, says('unsure'), APPROVE] })
+    for (const dir of ['one', 'two', 'three']) await bash($, `rm -rf ${dir}`)
+    expect(w.toasts.length).toBe(2)
+    expect(w.toasts[1]).toContain('rm -rf two would have come to you')
+    expect(await council($)).toMatch(/Gandalf +1 let through · 0 refused · 2 would have been stopped/)
   })
 
   test('the model and the extra patterns come from the settings', { options: { model: 'haiku', councilPattern: String.raw`\bmake\s+deploy\b`, blockPattern: 'nuke' } }, async ($, on) => {

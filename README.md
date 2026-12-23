@@ -59,12 +59,14 @@ The full list is the `RULES` table in [`hooks/rules.ts`](hooks/rules.ts), one li
 
 | Command | Does |
 | :- | :- |
-| `/council` | Status, the meter (who let through and refused how much, tokens spent) and the combat log of recent gated calls. |
-| `/council test <command or path>` | Shows what that command or file path would meet. Runs nothing. |
+| `/council` | Status, the meter (who let through and refused how much, what shadow mode would have stopped, tokens spent) and the combat log of recent gated calls. |
+| `/council test <command or path>` | Shows what that command, or a write to that file, would meet. Runs nothing. |
 | `/council allow` | Lets the last refused call through once: for when you disagree with a member, or the dialog could not be shown. Then tell Claude to try again: the grant holds through your next message and ends at the one after. If a block rule or Gollum refused last, nothing is allowed. |
 | `/council leeroy` | Toggles Leeroy mode. |
 
 `allow` and `leeroy` only work when you send them yourself, from the prompt or from a Remote Control client. Claude, a plugin, a script or a headless run cannot, and a headless prompt does not lift a lockout either.
+
+What `/council` prints has been checked in the terminal. Whether the web client shows it, and whether `allow` typed there counts as yours, has not been checked yet.
 
 ## Options
 
@@ -73,7 +75,7 @@ Set when you install, or later in `/config`.
 | Option | Default | |
 | :- | :- | :- |
 | Reviewer model | `sonnet` | `haiku` is faster and cheaper; `opus` is more careful. |
-| Shadow mode | off | The council reviews and logs, and a toast says what it would have stopped, but nothing is refused. Block rules and Gollum still hold. Good for the first days. |
+| Shadow mode | off | The council reviews and logs, and a toast says what it would have stopped or brought to you, but nothing is refused. Block rules and Gollum still hold. Good for the first days. |
 | Extra council pattern | none | A regular expression. A shell command it matches goes to the council. `\bmake\s+deploy\b` |
 | Extra block pattern | none | A regular expression. A shell command it matches is refused outright. `/council` tells you if a pattern does not compile. |
 

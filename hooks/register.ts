@@ -41,7 +41,7 @@ import type { Call } from './rules.js'
  * not run.
  */
 
-const session = atom({ plugin: 'council-of-elrond', key: 'session' } as const, INITIAL, { shape: 'council-2' })
+const session = atom({ plugin: 'council-of-elrond', key: 'session' } as const, INITIAL, { shape: 'council-3' })
 
 /** Origins that are the person's own hand: only they may loosen the gate. */
 const PEOPLE: ReadonlySet<string> = new Set(['composer', 'bridge'])
@@ -89,7 +89,7 @@ export const register: Register = (on, options) => {
     if (e.command === undefined && PEOPLE.has(e.origin.kind)) await update($, session, state => forPrompt(state, e.text))
     else if (e.command === undefined && e.origin.kind === 'sdk') await update($, session, state => heard(state, e.text))
     return next(e)
-  })
+  }).catch(($, e, next) => next(e)) // What the person types always goes through; without the write, a lockout stays.
 
   on('command.run', { command: 'council' }, async ($, e) => {
     const args = e.args.trim()
@@ -100,8 +100,8 @@ export const register: Register = (on, options) => {
 
     if (verb === 'test') {
       const subject = rest.join(' ')
-      const call: Call = { tool: 'Bash', command: subject, path: subject }
-      return { text: testText(subject, classify(call, extra), secretIn(call)) }
+      const call: Call = { tool: 'Bash', command: subject }
+      return { text: testText(subject, matchesOf(call, extra), classify({ tool: 'Write', path: subject }), secretIn(call)) }
     }
 
     if (verb !== 'allow' && verb !== 'leeroy') return { text: TEXT.unknown(args) }
@@ -164,8 +164,10 @@ export const register: Register = (on, options) => {
       return run()
     }
     const rules: Matched = [rule, ...others]
+    /** Refusals of this exact call since the person last wrote. */
+    const wipes = state.wipes[key] ?? 0
     const refuse = async (reason: string, deny: string) => {
-      await update($, session, now => wiped(logged(now, { who: rule.member, outcome: 'refused', label, reason }), key, label))
+      await update($, session, now => wiped(logged(now, { who: rule.member, outcome: 'refused', label, reason }), key, label, wipes))
       return { deny }
     }
     if (state.isLeeroy) {
@@ -181,11 +183,7 @@ export const register: Register = (on, options) => {
     if (isGranted) return run()
 
     // The retry brake: first the member, then the person, then nobody until the person writes again.
-    const wipes = state.wipes[key] ?? 0
-    if (wipes >= 2) {
-      await update($, session, now => ({ ...now, refused: { key, label } }))
-      return { deny: denyLockout(rules) }
-    }
+    if (wipes >= 2) return refuse('raid lockout', denyLockout(rules))
 
     let reason = ''
     if (wipes === 0) {
@@ -196,8 +194,9 @@ export const register: Register = (on, options) => {
         return run()
       }
       if (isShadow) {
-        await note(rule.member, 'shadow', reason)
-        $.ui.toast(TEXT.shadow(rule.member, label))
+        const isRefusal = verdict?.verdict === 'block'
+        await note(rule.member, 'shadow', isRefusal ? reason : `unsure. ${reason}`.trim())
+        $.ui.toast(TEXT.shadow(rule.member, label, isRefusal))
         return run()
       }
       if (verdict?.verdict === 'block') return refuse(reason, denyReviewed(rules, reason))
