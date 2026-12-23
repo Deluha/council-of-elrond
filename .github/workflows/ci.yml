@@ -4,6 +4,10 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Weekly, because each run installs the latest Claude Code: a break in the
+  # mod API shows up without waiting for a commit.
+  schedule:
+    - cron: "17 5 * * 1"
 
 permissions:
   contents: read
