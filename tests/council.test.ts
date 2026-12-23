@@ -18,6 +18,8 @@ type World = {
   replies: unknown[]
   /** What the person answers to a loot roll; `dismiss` closes the dialog. */
   answer: string
+  /** Where the session draws; empty in a cloud session and in `claude -p`. */
+  surfaces: string[]
   ran: string[]
   asked: { question: string; options: string[] }[]
   requests: { system: string; prompt: string; model: string }[]
@@ -26,11 +28,12 @@ type World = {
 }
 
 /** The engine beneath the mod: a scripted model, a scripted person, and a tool that records what reached it. */
-const world = (on: On, setup: Partial<Pick<World, 'replies' | 'answer'>> = {}): World => {
-  const w: World = { replies: setup.replies ?? [APPROVE], answer: setup.answer ?? PASS, ran: [], asked: [], requests: [], toasts: [], statuses: [] }
+const world = (on: On, setup: Partial<Pick<World, 'replies' | 'answer' | 'surfaces'>> = {}): World => {
+  const w: World = { replies: setup.replies ?? [APPROVE], answer: setup.answer ?? PASS, surfaces: setup.surfaces ?? ['terminal'], ran: [], asked: [], requests: [], toasts: [], statuses: [] }
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('command.register', () => ({ value: { command: 'council' } }))
   on('prompt.submit', (_, e) => ({ text: e.text }))
+  on('session.surfaces', () => ({ value: w.surfaces as never }))
   on('ui.status', (_, e) => {
     w.statuses.push(e.text)
     return { value: undefined }
@@ -268,7 +271,7 @@ describe('the council', () => {
     await bash($, 'rm -rf build')
     expect(await bash($, 'rm -rf build')).toEqual({ result: 'ran' })
     expect(w.requests.length).toBe(1)
-    expect(w.asked).toEqual([{ question: w.asked[0]?.question ?? '', options: [NEED, GREED, PASS] }])
+    expect(w.asked).toEqual([{ question: w.asked[0]?.question ?? '', options: [PASS, NEED, GREED] }])
     expect(w.asked[0]?.question).toContain('rm -rf build')
   })
 
@@ -345,6 +348,21 @@ describe('the council', () => {
     expect((await bash($, 'rm -rf build')).deny).toContain('nobody could be asked')
     expect(w.ran).toEqual([])
   })
+
+  // A cloud host once answered the question itself, with the first option, and the person never saw it.
+  for (const answer of [NEED, GREED]) {
+    test(`where nothing draws, nobody is asked, so a host that answers "${answer}" cannot let the call run`, async ($, on) => {
+      const w = world(on, { replies: [says('unsure')], answer, surfaces: [] })
+      expect((await bash($, 'rm -rf build')).deny).toContain('nobody could be asked')
+      expect((await bash($, 'rm -rf build')).deny).toContain('nobody could be asked')
+      expect((await bash($, 'rm -rf build')).deny).toContain('raid lockout')
+      expect(w.asked).toEqual([])
+      expect(w.ran).toEqual([])
+
+      await council($, 'allow')
+      expect(await bash($, 'rm -rf build')).toEqual({ result: 'ran' })
+    })
+  }
 })
 
 describe('/council', () => {

@@ -106,7 +106,7 @@ export const denyPerson = (rule: Rule, answer: string): string =>
   `${NAME}: the person kept this call blocked (rule ${rule.id}).${answer === PASS ? '' : ` They said: "${oneLine(answer, 300)}"`} Do not retry it; carry on without it or ask them what they want instead.`
 
 export const denyNobody = (rule: Rule): string =>
-  `${NAME}: this call needs the person's decision (rule ${rule.id}: ${rule.why}) and nobody could be asked here. It did not run. Tell the person; in an interactive session they can let it through with /council allow.`
+  `${NAME}: this call needs the person's decision (rule ${rule.id}: ${rule.why}) and nobody could be asked here. It did not run. Tell the person what it does and why it is needed; they can let it through once by typing /council allow, and then you can run it again.`
 
 export const denyLockout = (rule: Rule): string =>
   `${NAME}: raid lockout. This exact call has been refused twice since the person's last message (rule ${rule.id}), and it will not be looked at again until they write. Stop retrying and tell them.`

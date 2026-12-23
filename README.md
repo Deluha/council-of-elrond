@@ -50,7 +50,7 @@ The full list is the `RULES` table in [`hooks/rules.ts`](hooks/rules.ts), one li
 
 ## The raid
 
-- **Loot roll.** When a call comes to you: **Need** lets it run once, **Greed** lets that rule through for the rest of the session (a command that also matches another rule is still reviewed), **Pass** keeps it blocked. Type something else instead and Claude gets your words.
+- **Loot roll.** When a call comes to you: **Need** lets it run once, **Greed** lets that rule through for the rest of the session (a command that also matches another rule is still reviewed), **Pass** keeps it blocked. Type something else instead and Claude gets your words. Where the session draws on no screen (a cloud session, `claude -p`) you are not asked, because the answer might not be yours: the call is refused, and `/council allow` lets it through once.
 - **Wipes and raid lockout.** Each refusal of the same call is a wipe. After two, the call is locked out until your next message, so Claude cannot grind the gate down by retrying.
 - **Leeroy mode.** `/council leeroy` skips reviews for the session. Block rules and Gollum still hold. At least you have chicken.
 - **Loot.** A commit that lands rolls on the loot table. Mostly nothing drops. Sometimes a Rare does. Once in a hundred, a Legendary.

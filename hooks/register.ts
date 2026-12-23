@@ -188,7 +188,11 @@ export const register: Register = (on, options) => {
       if (verdict?.verdict === 'block') return refuse(reason, denyReviewed(rule, reason))
     }
 
-    const answer = await $.ui.ask(questionOf(rule, call, reason), { options: [NEED, GREED, PASS], header: TEXT.rollHeader }).catch(() => undefined)
+    // Where nothing draws (a cloud session, `claude -p`) the host may answer the question itself, and the person never sees it: do not ask.
+    const isSeen = (await $.session.surfaces()).length > 0
+    // Pass is first, so a host that picks the first option keeps the call blocked.
+    const options = [PASS, NEED, GREED]
+    const answer = isSeen ? await $.ui.ask(questionOf(rule, call, reason), { options, header: TEXT.rollHeader }).catch(() => undefined) : undefined
     if (answer === NEED || answer === GREED) {
       await update($, session, now => logged({ ...now, greed: answer === GREED ? [...now.greed, rule.id] : now.greed }, { who: rule.member, outcome: 'allowed', label, reason: answer }))
       return run()
