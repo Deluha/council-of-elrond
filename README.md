@@ -42,7 +42,7 @@ Whatever fails along the way, the call does not run.
 
 | Member | Watches | Examples |
 | :- | :- | :- |
-| Gandalf | destructive operations | `rm -r`, `find -delete`, `git clean -f`, `curl … \| sh`, `sudo`, `chmod -R` |
+| Gandalf | destructive operations | `rm -r` (typed, or written into a `.sh` file), `find -delete`, `git clean -f`, `curl … \| sh`, `sudo`, `chmod -R` |
 | Aragorn | git history | force push, a push to main (a plain `git push` too, when main is checked out), `reset --hard`, `checkout -- .`, `branch -D`, `stash drop`, `--no-verify` |
 | Gimli | data, infrastructure, releases | `DROP TABLE`, a `DELETE` with no `WHERE`, `terraform apply`, `kubectl delete`, `docker system prune`, `npm publish` |
 | Legolas | sensitive files | writes to `.env`, CI workflows, key files, git hooks, shell profiles |
@@ -84,7 +84,7 @@ Set when you install, or later in `/config`.
 
 ## Limits
 
-- Patterns read the command as text. `rm -rf "$DIR"` is seen; a script that deletes things is a script.
+- Patterns read the command as text. `rm -rf "$DIR"` is seen, and so is the same line in a `.sh`, `.bash` or `.zsh` file as Claude writes it; there it is reviewed, and never blocked. A script already in the repository, `python -c`, `make` targets and `package.json` scripts are not read.
 - A pattern cannot tell a command from a mention of one: `grep -rn "rm -rf" .` goes to Gandalf, who will wave it through. Block rules look for the command itself, so most mentions of one are reviewed or pass. A few are still refused, since they look the same: `rm -rf /` or a force push to main quoted right after a `;` or at the start of a line, and `> /dev/sda` anywhere.
 - Path rules are about writes. Reading `.env` meets no rule. For that, put a deny rule in Claude Code's own [permissions](https://code.claude.com/docs/en/permissions), such as `"deny": ["Read(.env)"]`: no model decides, and it also stops edits to that file and the commands Claude Code recognises as reading it, such as `cat .env`. A script that opens the file itself, or a `grep -r` over its folder, needs the [sandbox](https://code.claude.com/docs/en/sandboxing).
 - Path rules read the file tools (Write, Edit, NotebookEdit). A shell command that writes to the same file, such as `echo KEY=x > .env`, meets no path rule; Gollum still reads its text for secrets.

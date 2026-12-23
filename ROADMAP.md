@@ -11,7 +11,7 @@ Versions before 1.0 closed most of these gaps properly and grew to about 14,000 
 | 1 | [Stop block rules firing on a mention](#1-stop-block-rules-firing-on-a-mention) | part of "a mention is read as a command" | ~3 lines | decided | done |
 | 2 | [See a plain `git push` on main](#2-see-a-plain-git-push-on-main) | "a plain `git push` on main is not seen" | ~45 lines | decided | done |
 | 3 | [Point at `permissions.deny` for reads](#3-point-at-permissionsdeny-for-reads) | "reading `.env` meets no rule" (by documentation) | 1 README line | none needed | done |
-| 4 | [Review shell scripts as they are written](#4-review-shell-scripts-as-they-are-written) | part of "a script is a script" | ~6 lines | none needed | open |
+| 4 | [Review shell scripts as they are written](#4-review-shell-scripts-as-they-are-written) | part of "a script is a script" | ~6 lines | none needed | done |
 | 5 | [Remember an approval within a turn](#5-remember-an-approval-within-a-turn-parked) | part of "a review costs a model call" | ~7 lines | decided: not now | parked |
 | 6 | [Show the whole combat log](#6-show-the-whole-combat-log-optional) (optional) | part of "nothing is written to disk" | ~3 lines | none needed | done |
 

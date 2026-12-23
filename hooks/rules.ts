@@ -141,11 +141,14 @@ const bareRules = (call: Call, branch: string | undefined): string[] => {
   return isForced && !isUnknown ? ['force-push-main', 'push-main'] : ['push-main']
 }
 
+/** What a call writes into a shell script. Council rules read it like a command; block rules do not, since a script may only document `rm -rf /`. */
+const scriptOf = (call: Call): string | undefined => (/\.(sh|bash|zsh)$/.test(call.path ?? '') ? call.written : undefined)
+
 /** Every rule a call matches, block rules first. `branch` is the one checked out, when it is known; only a bare push depends on it. */
 export const matchesOf = (call: Call, extra: readonly Rule[] = [], branch?: string): Rule[] => {
   const bare = bareRules(call, branch)
   const matches = [...extra, ...RULES].filter(rule => {
-    const subject = rule.on === 'command' ? call.command : call.path
+    const subject = rule.on === 'path' ? call.path : call.command ?? (rule.tier === 'council' ? scriptOf(call) : undefined)
     return bare.includes(rule.id) || (subject !== undefined && rule.pattern.test(subject))
   })
   return [...matches.filter(rule => rule.tier === 'block'), ...matches.filter(rule => rule.tier !== 'block')]

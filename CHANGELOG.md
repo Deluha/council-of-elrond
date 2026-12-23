@@ -6,6 +6,7 @@
 - The combat log, the meter and `/council test` say what happened, shadow mode included.
 - Block rules look for the command itself, so quoting `git push --force origin main` or a `dd` line in a message no longer refuses the call. A `dd` that does not start its command is no longer matched.
 - A `git push` that names no branch is treated by the branch checked out, which the mod asks git for.
+- What Claude writes into a `.sh`, `.bash` or `.zsh` file is read by the council's command rules, and reviewed when one matches.
 - `/council <number>` shows that many entries of the combat log.
 - The README states the oldest Claude Code version that works, and more of the limits.
 

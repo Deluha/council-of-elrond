@@ -167,6 +167,20 @@ describe('rules', () => {
     })
   }
 
+  const SCRIPTS: readonly (readonly [string, string, string | undefined])[] = [
+    ['scripts/clean.sh', '#!/bin/sh\nset -e\nrm -rf "$DIR"\n', 'rm-recursive'],
+    ['notes.md', 'rm -rf "$DIR"', undefined],
+    ['scripts/build.sh', '#!/bin/sh\nset -e\nnpm run build\n', undefined],
+    ['scripts/reset.bash', 'rm -rf /', 'rm-recursive'],
+  ]
+  for (const [path, content, id] of SCRIPTS) {
+    test(`writing ${JSON.stringify(content)} to ${path} -> ${id ?? 'passes'}`, async () => {
+      const rules = matchesOf(callOf({ tool: 'Write', file_path: path, content }))
+      expect(rules[0]?.id).toBe(id)
+      expect(rules.some(rule => rule.tier === 'block')).toBe(false)
+    })
+  }
+
   test('path rules are about writes: a read meets none, and a Windows path is read like any other', async () => {
     expect(classify(callOf({ tool: 'Read', file_path: '/work/.git/config' }))).toBe(undefined)
     expect(classify(callOf({ tool: 'Read', file_path: '/work/.env' }))).toBe(undefined)
