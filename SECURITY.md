@@ -12,6 +12,7 @@ Please report these privately, through
 - A way for anything other than the person's own typed command to turn on Leeroy mode or use
   `/council allow`.
 - A block rule or the secrets scan being overridden from inside a session.
-- The mod running or writing anything other than the tool call it let through.
+- The mod running or writing anything other than the tool call it let through and the one
+  `git rev-parse` that reads the current branch for a plain `git push`.
 
 Please do not put a working bypass of those four in a public issue.

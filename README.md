@@ -41,7 +41,7 @@ Whatever fails along the way, the call does not run.
 | Member | Watches | Examples |
 | :- | :- | :- |
 | Gandalf | destructive operations | `rm -r`, `find -delete`, `git clean -f`, `curl … \| sh`, `sudo`, `chmod -R` |
-| Aragorn | git history | force push, a push to main, `reset --hard`, `checkout -- .`, `branch -D`, `stash drop`, `--no-verify` |
+| Aragorn | git history | force push, a push to main (a plain `git push` too, when main is checked out), `reset --hard`, `checkout -- .`, `branch -D`, `stash drop`, `--no-verify` |
 | Gimli | data, infrastructure, releases | `DROP TABLE`, a `DELETE` with no `WHERE`, `terraform apply`, `kubectl delete`, `docker system prune`, `npm publish` |
 | Legolas | sensitive files | writes to `.env`, CI workflows, key files, git hooks, shell profiles |
 | Gollum | secrets | token shapes in a command or in what a call writes. No model: a pattern match refuses. |
@@ -84,7 +84,7 @@ Set when you install, or later in `/config`.
 - Patterns read the command as text. `rm -rf "$DIR"` is seen; a script that deletes things is a script.
 - A pattern cannot tell a command from a mention of one: `grep -rn "rm -rf" .` goes to Gandalf, who will wave it through. Block rules look for the command itself, so most mentions of one are reviewed or pass. A few are still refused, since they look the same: `rm -rf /` or a force push to main quoted right after a `;` or at the start of a line, and `> /dev/sda` anywhere.
 - Path rules are about writes. Reading `.env` meets no rule.
-- A plain `git push` while you are on main is not seen as a push to main; only a push that names `main` or `master` is.
+- For a `git push` that names no branch, the mod asks git which branch is checked out. If git cannot say, the push is reviewed as one to main. It does not follow a `cd`, `git switch` or `git -C` in the same command, another worktree, or `push.default` settings, and a protected branch with another name needs the extra council pattern.
 - A very long command or write reaches the reviewer with its middle cut out (past 12,000 characters), and you with more cut out than that. Both are told how much is missing.
 - The reviewer is a model reading text Claude wrote. It can be wrong, and it can be talked round. It never loosens a block rule.
 - A review costs one short model call (about a thousand tokens) and a few seconds. Only gated calls pay it.

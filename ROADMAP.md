@@ -9,7 +9,7 @@ Versions before 1.0 closed most of these gaps properly and grew to about 14,000 
 | # | Item | Closes | Size | Decision | Status |
 | :- | :- | :- | :- | :- | :- |
 | 1 | [Stop block rules firing on a mention](#1-stop-block-rules-firing-on-a-mention) | part of "a mention is read as a command" | ~3 lines | decided | done |
-| 2 | [See a plain `git push` on main](#2-see-a-plain-git-push-on-main) | "a plain `git push` on main is not seen" | ~20 lines | decided | open |
+| 2 | [See a plain `git push` on main](#2-see-a-plain-git-push-on-main) | "a plain `git push` on main is not seen" | ~45 lines | decided | done |
 | 3 | [Point at `permissions.deny` for reads](#3-point-at-permissionsdeny-for-reads) | "reading `.env` meets no rule" (by documentation) | 1 README line | none needed | open |
 | 4 | [Review shell scripts as they are written](#4-review-shell-scripts-as-they-are-written) | part of "a script is a script" | ~6 lines | none needed | open |
 | 5 | [Remember an approval within a turn](#5-remember-an-approval-within-a-turn-parked) | part of "a review costs a model call" | ~7 lines | decided: not now | parked |
@@ -66,8 +66,6 @@ The decisions were settled with the owner on 2026-12-10. Each is written under "
 - The mod may run one process, `git rev-parse`, in `hooks/register.ts` only, and only for a push that names no branch.
 - A bare force push becomes `force-push-main`, a block, only when the branch is known to be `main` or `master`.
 - An unknown branch (git fails, times out, detached HEAD) counts as main for review: the push meets `push-main` and goes to Aragorn. It never becomes a block, since a block has no override and this one would rest on a guess.
-
-**Check first.** That the test world can answer a `process.run` event. The installed engine still lists `process.run` among its capability names (seen on 2026-12-10), so `$.process.run` very likely exists; the test event was not confirmed. Write the first gate test before anything else. If the world cannot answer it, this item is blocked: say so and stop.
 
 **Do.**
 

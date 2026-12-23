@@ -2,7 +2,7 @@ import type { On } from 'claude-code'
 import { describe, expect, test } from 'claude-code/testing'
 
 import { GREED, lootFor, NEED, PASS, verdictOf } from '../hooks/council.js'
-import { callOf, classify, customRule, secretIn } from '../hooks/rules.js'
+import { callOf, classify, customRule, isBarePush, matchesOf, secretIn } from '../hooks/rules.js'
 
 // Joined at run time so no committed line holds a well-formed token.
 const FAKE_GITHUB_TOKEN = ['ghp_', 'abcdefghijklmnopqrstuvwxyz0123456789'].join('')
@@ -173,6 +173,26 @@ describe('rules', () => {
     expect(classify(callOf({ tool: 'Edit', file_path: String.raw`C:\repo\.env`, old_string: 'A=1', new_string: '' }))?.id).toBe('env-file')
   })
 
+  test('a push that names no branch is judged by the branch checked out', async () => {
+    const ids = (command: string, branch?: string) => matchesOf({ tool: 'Bash', command }, [], branch).map(rule => rule.id)
+    for (const command of ['git push', 'git push origin', 'git push -u origin HEAD', 'git commit -m x && git push 2>&1 | tail -3', 'git add .\ngit push', 'git -c k=v push -o ci.skip origin', 'git push --follow-tags']) {
+      expect(ids(command, 'main')).toEqual(['push-main'])
+      expect(ids(command, 'master')).toEqual(['push-main'])
+      expect(ids(command)).toEqual(['push-main'])
+      expect(ids(command, 'HEAD')).toEqual(['push-main'])
+      expect(ids(command, 'feature')).toEqual([])
+    }
+    for (const command of ['git push --force', 'git push -f origin', 'git push origin +HEAD']) {
+      expect(ids(command, 'main')[0]).toBe('force-push-main')
+      expect(ids(command)).toEqual(['force-push', 'push-main'])
+      expect(ids(command, 'feature')).toEqual(['force-push'])
+    }
+    // The branch was read before the command moved: reviewed, never blocked on a guess.
+    expect(ids('git switch -c fix && git push -f', 'main')).toEqual(['force-push', 'push-main'])
+    expect(ids('git push --force-with-lease', 'main')).toEqual(['force-push', 'push-main'])
+    for (const command of ['git push origin feature', 'git push --tags', 'git push --dry-run', 'git push -n origin', 'git stash push', 'git status']) expect(isBarePush({ tool: 'Bash', command })).toBe(false)
+  })
+
   test('a block rule wins over a council rule on the same call', async () => {
     expect(classify({ tool: 'Bash', command: 'rm -rf /' })?.tier).toBe('block')
   })
@@ -248,6 +268,36 @@ describe('the gate', () => {
     const w = world(on, { replies: [BLOCK] })
     const { deny } = await ($ as unknown as Engine).tool.call({ tool: 'Write', file_path: '/work/.env', content: 'DEBUG=1' })
     expect(deny).toContain('Legolas refused')
+    expect(w.ran).toEqual([])
+  })
+
+  test('a plain git push on main goes to Aragorn; on a feature branch it runs with no model call', async ($, on) => {
+    const w = world(on, { replies: [BLOCK] })
+    let branch = 'main\n'
+    const argvs: unknown[] = []
+    on('process.run', (_, e) => {
+      argvs.push(e.argv)
+      return { value: { exitCode: 0, stdout: branch, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+    })
+    expect((await bash($, 'git push')).deny).toContain('Aragorn refused')
+    expect(await council($, 'test git push')).toContain('goes to Aragorn (push-main)')
+    branch = 'feature\n'
+    expect(await council($, 'test git push')).toContain('passes')
+    expect(await bash($, 'git push')).toEqual({ result: 'ran' })
+    expect(w.requests.length).toBe(1)
+    await bash($, 'git status')
+    await bash($, 'git push origin feature')
+    expect(argvs).toEqual(Array(4).fill(['git', 'rev-parse', '--abbrev-ref', 'HEAD']))
+  })
+
+  test('a plain git push is reviewed, not blocked and not let through, when the branch cannot be read', async ($, on) => {
+    const w = world(on, { replies: [BLOCK] })
+    let isStarted = false
+    on('process.run', () => (isStarted ? { value: { exitCode: 128, stdout: '', stderr: 'not a repository', isStdoutTruncated: false, isStderrTruncated: false } } : { deny: 'no git here' }))
+    expect((await bash($, 'git push')).deny).toContain('Aragorn refused')
+    isStarted = true
+    expect((await bash($, 'git push --force')).deny).toContain('Aragorn refused')
+    expect(w.requests.length).toBe(2)
     expect(w.ran).toEqual([])
   })
 

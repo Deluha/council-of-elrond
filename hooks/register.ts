@@ -30,7 +30,7 @@ import {
   wiped,
 } from './council.js'
 import type { Matched, Verdict } from './council.js'
-import { callOf, classify, customRule, matchesOf, secretIn } from './rules.js'
+import { callOf, classify, customRule, isBarePush, matchesOf, secretIn } from './rules.js'
 import type { Call } from './rules.js'
 
 /**
@@ -52,6 +52,17 @@ const COMMIT = /\bgit\s+(-\S+\s+)*commit\b/
 const keyOf = async (call: Call): Promise<string> => {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(subjectOf(call)))
   return [...new Uint8Array(digest).slice(0, 8)].map(byte => byte.toString(16).padStart(2, '0')).join('')
+}
+
+/** The branch checked out, read only for a push that names none. Undefined when git cannot say. */
+const branchOf = async ($: EngineInterface, call: Call): Promise<string | undefined> => {
+  if (!isBarePush(call)) return undefined
+  try {
+    const { exitCode, stdout } = await $.process.run(['git', 'rev-parse', '--abbrev-ref', 'HEAD'], { timeoutMs: 5_000 })
+    return exitCode === 0 && stdout.trim() !== '' ? stdout.trim() : undefined
+  } catch {
+    return undefined
+  }
 }
 
 /** One model call. No verdict (an error, a timeout, a reply that is not the JSON asked for) is the same as unsure. */
@@ -101,7 +112,7 @@ export const register: Register = (on, options) => {
     if (verb === 'test') {
       const subject = rest.join(' ')
       const call: Call = { tool: 'Bash', command: subject }
-      return { text: testText(subject, matchesOf(call, extra), classify({ tool: 'Write', path: subject }), secretIn(call)) }
+      return { text: testText(subject, matchesOf(call, extra, await branchOf($, call)), classify({ tool: 'Write', path: subject }), secretIn(call)) }
     }
 
     if (verb !== 'allow' && verb !== 'leeroy') return { text: TEXT.unknown(args) }
@@ -127,7 +138,6 @@ export const register: Register = (on, options) => {
   on('tool.call', async ($, e, next) => {
     const call = callOf(e as unknown as Record<string, unknown>)
     const secret = secretIn(call)
-    const matches = matchesOf(call, extra)
     const label = labelOf(call)
 
     const run = async () => {
@@ -148,6 +158,7 @@ export const register: Register = (on, options) => {
       await bar('gollum', secret, `${call.tool} (redacted)`)
       return { deny: denySecret(secret) }
     }
+    const matches = matchesOf(call, extra, await branchOf($, call))
     const [first] = matches
     if (first === undefined) return run()
     if (first.tier === 'block') {

@@ -118,11 +118,35 @@ export const customRule = (tier: Tier, source: unknown): Rule | undefined => {
   }
 }
 
-/** Every rule a call matches, block rules first. */
-export const matchesOf = (call: Call, extra: readonly Rule[] = []): Rule[] => {
+/** An option or a redirect of `git push`. Not the options that push no branch or nothing at all. */
+const PUSH_OPTION = String.raw`[ \t]+(?:-o[ \t]+[^\s;&|)]+|(?!-o[ \t]|--(?:tags|dry-run|delete|mirror)\b|-[a-z]*[nd])-[^\s;&|)]+|\d?>(?:&\d|[ \t]*[^\s;&|)]+))`
+/** A push that names no branch, so it pushes the one checked out: `git push`, `git push origin`, `git push -u origin HEAD`. Not `git -C`: that is another folder. */
+const BARE_PUSH = new RegExp(
+  String.raw`${START}git[ \t]+(?:-c[ \t]+\S+[ \t]+|-(?![Cc][ \t])\S+[ \t]+)*push(?:${PUSH_OPTION})*(?:[ \t]+[^\s;&|()<>:+-][^\s;&|()<>:]*(?:${PUSH_OPTION})*(?:[ \t]+\+?(?:HEAD|@)(?:${PUSH_OPTION})*)?)?(?=[ \t]*(?:$|[;&|)]))`,
+  'gm',
+)
+const MOVES = /\b(cd|pushd|checkout|switch)\b/
+
+const barePushes = (call: Call): RegExpMatchArray[] => [...(call.command ?? '').matchAll(BARE_PUSH)]
+
+/** Whether the call's rules depend on the branch checked out. */
+export const isBarePush = (call: Call): boolean => barePushes(call).length > 0
+
+/** The rules a bare push meets. An unknown branch counts as main for review, and never for a block: that has no override. */
+const bareRules = (call: Call, branch: string | undefined): string[] => {
+  const isUnknown = branch === undefined || branch === 'HEAD'
+  const pushes = barePushes(call)
+  if (pushes.length === 0 || !(isUnknown || branch === 'main' || branch === 'master')) return []
+  const isForced = pushes.some(push => /\s(--force(?!-with-lease)|-f\b|\+)/.test(push[0]) && !MOVES.test(call.command?.slice(0, push.index) ?? ''))
+  return isForced && !isUnknown ? ['force-push-main', 'push-main'] : ['push-main']
+}
+
+/** Every rule a call matches, block rules first. `branch` is the one checked out, when it is known; only a bare push depends on it. */
+export const matchesOf = (call: Call, extra: readonly Rule[] = [], branch?: string): Rule[] => {
+  const bare = bareRules(call, branch)
   const matches = [...extra, ...RULES].filter(rule => {
     const subject = rule.on === 'command' ? call.command : call.path
-    return subject !== undefined && rule.pattern.test(subject)
+    return bare.includes(rule.id) || (subject !== undefined && rule.pattern.test(subject))
   })
   return [...matches.filter(rule => rule.tier === 'block'), ...matches.filter(rule => rule.tier !== 'block')]
 }
