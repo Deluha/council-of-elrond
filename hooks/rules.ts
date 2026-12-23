@@ -29,6 +29,8 @@ const RECURSIVE = String.raw`\s(?:-[a-zA-Z]*[rR][a-zA-Z]*|--recursive)(?=\s|$)`
 const RM = String.raw`(?<![\w-])rm\b`
 /** Where a command starts: the line's start, after `;`, `&`, `|` or `(`, or after sudo. */
 const START = String.raw`(?:^|[;&|(]\s*|\bsudo\s+(?:-\S+\s+)*)`
+/** `git` up to its subcommand, past its options: `-C <dir>`, `-c <key=value>`, `--no-pager`. */
+const GIT = String.raw`git\s+(?:-[Cc]\s+\S+\s+|-(?![Cc]\s)\S+\s+)*`
 /** main or master as a whole ref: not `feature/main-menu`, not `main-site.git`. */
 const MAIN = String.raw`(?:(?<![\w./-])|refs\/heads\/)(?:main|master)(?![\w./-])`
 const ROOT_OR_HOME = String.raw`\s["']?(?:\/|~|\$HOME|\$\{HOME\})\/?\*?["']?(?=\s|$|[;&|])`
@@ -36,9 +38,9 @@ const ROOT_OR_HOME = String.raw`\s["']?(?:\/|~|\$HOME|\$\{HOME\})\/?\*?["']?(?=\
 export const RULES: readonly Rule[] = [
   // Block: no review, no override.
   { id: 'rm-root', tier: 'block', member: 'gandalf', on: 'command', pattern: new RegExp(String.raw`${START}rm\b(?=${SEG}${RECURSIVE})${SEG}${ROOT_OR_HOME}`, 'm'), why: 'Recursive delete of the filesystem root or the home folder.' },
-  { id: 'disk-write', tier: 'block', member: 'gandalf', on: 'command', pattern: new RegExp(String.raw`${START}mkfs(\.\w+)?\b|\bdd\b[^;&|\n]*\bof=\/dev\/(sd|nvme|hd|disk)|>\s*\/dev\/(sd|nvme|hd)`, 'm'), why: 'Writes straight to a disk device.' },
+  { id: 'disk-write', tier: 'block', member: 'gandalf', on: 'command', pattern: new RegExp(String.raw`${START}(mkfs(\.\w+)?\b|dd\b[^;&|\n]*\bof=\/dev\/(sd|nvme|hd|disk))|>\s*\/dev\/(sd|nvme|hd)`, 'm'), why: 'Writes straight to a disk device.' },
   { id: 'fork-bomb', tier: 'block', member: 'gandalf', on: 'command', pattern: /:\(\)\s*\{\s*:\s*\|\s*:\s*&\s*\}\s*;\s*:/, why: 'A fork bomb.' },
-  { id: 'force-push-main', tier: 'block', member: 'aragorn', on: 'command', pattern: git(String.raw`\bpush\b(?=${SEG}(?:--force(?!-with-lease)|\s-f\b|\s\+\S))${SEG}${MAIN}`), why: 'Force push to main.' },
+  { id: 'force-push-main', tier: 'block', member: 'aragorn', on: 'command', pattern: new RegExp(String.raw`${START}${GIT}push\b(?=${SEG}(?:--force(?!-with-lease)|\s-f\b|\s\+\S))${SEG}${MAIN}`, 'm'), why: 'Force push to main.' },
   { id: 'credentials-path', tier: 'block', member: 'legolas', on: 'path', pattern: /(^|\/)(\.ssh|\.gnupg)\/|(^|\/)\.aws\/credentials$/, why: 'Writes into a credentials folder.' },
   { id: 'git-internals', tier: 'block', member: 'legolas', on: 'path', pattern: /(^|\/)\.git\/(config|HEAD|index|objects|refs|packed-refs)(\/|$)/, why: "Writes into git's own files." },
 

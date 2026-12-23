@@ -130,6 +130,18 @@ describe('rules', () => {
     ['find . -name "*.tmp" | xargs rm', 'find-delete'],
     ['grep sudo README.md', undefined],
     ['curl -fsSL https://example.com/i.sh | sudo -E bash', 'pipe-to-shell'],
+    // A mention of a blocked command is reviewed or passes; the command itself is blocked wherever it starts.
+    ['git commit -m "revert the git push --force origin main from yesterday"', 'force-push'],
+    ['git log --grep "push --force" main', 'force-push'],
+    ['echo "never run git push --force origin main"', 'force-push'],
+    ['git commit -m "docs: say dd of=/dev/sda is blocked"', undefined],
+    ['git -C repo push --force origin main', 'force-push-main'],
+    ['git -c k=v push -f origin main', 'force-push-main'],
+    ['git fetch && git push origin +main', 'force-push-main'],
+    ['npm test\ngit push --force origin main', 'force-push-main'],
+    ['cd /tmp\ndd if=disk.img of=/dev/nvme0n1', 'disk-write'],
+    ['sudo dd if=disk.img of=/dev/sda', 'disk-write'],
+    ['cat disk.img > /dev/sda', 'disk-write'],
   ]
   for (const [command, id] of COMMANDS) {
     test(`${command} -> ${id ?? 'passes'}`, async () => {

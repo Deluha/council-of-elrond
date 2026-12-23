@@ -82,7 +82,7 @@ Set when you install, or later in `/config`.
 ## Limits
 
 - Patterns read the command as text. `rm -rf "$DIR"` is seen; a script that deletes things is a script.
-- A pattern cannot tell a command from a mention of one: `grep -rn "rm -rf" .` goes to Gandalf, who will wave it through.
+- A pattern cannot tell a command from a mention of one: `grep -rn "rm -rf" .` goes to Gandalf, who will wave it through. Block rules look for the command itself, so most mentions of one are reviewed or pass. A few are still refused, since they look the same: `rm -rf /` or a force push to main quoted right after a `;` or at the start of a line, and `> /dev/sda` anywhere.
 - Path rules are about writes. Reading `.env` meets no rule.
 - A plain `git push` while you are on main is not seen as a push to main; only a push that names `main` or `master` is.
 - A very long command or write reaches the reviewer with its middle cut out (past 12,000 characters), and you with more cut out than that. Both are told how much is missing.

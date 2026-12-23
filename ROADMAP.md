@@ -8,7 +8,7 @@ Versions before 1.0 closed most of these gaps properly and grew to about 14,000 
 
 | # | Item | Closes | Size | Decision | Status |
 | :- | :- | :- | :- | :- | :- |
-| 1 | [Stop block rules firing on a mention](#1-stop-block-rules-firing-on-a-mention) | part of "a mention is read as a command" | ~3 lines | decided | open |
+| 1 | [Stop block rules firing on a mention](#1-stop-block-rules-firing-on-a-mention) | part of "a mention is read as a command" | ~3 lines | decided | done |
 | 2 | [See a plain `git push` on main](#2-see-a-plain-git-push-on-main) | "a plain `git push` on main is not seen" | ~20 lines | decided | open |
 | 3 | [Point at `permissions.deny` for reads](#3-point-at-permissionsdeny-for-reads) | "reading `.env` meets no rule" (by documentation) | 1 README line | none needed | open |
 | 4 | [Review shell scripts as they are written](#4-review-shell-scripts-as-they-are-written) | part of "a script is a script" | ~6 lines | none needed | open |
@@ -39,19 +39,21 @@ The decisions were settled with the owner on 2026-12-10. Each is written under "
 | `echo "never run git push --force origin main"` | `force-push-main`, blocked |
 | `git commit -m "docs: say dd of=/dev/sda is blocked"` | `disk-write`, blocked |
 
-`rm-root` does not have the problem: it is anchored to where a command starts (`START`). The other two are not.
+`rm-root` has less of the problem: it is anchored to where a command starts (`START`), and the other two are not. An anchor does not end it. `echo "a; rm -rf /"` and a heredoc line that starts with `rm -rf /` are still blocked, and telling those apart needs a shell parser.
 
 **Decided.** The anchored pattern also reads git options that take a value (`-C <dir>`, `-c <k=v>`), so `git -C repo push --force origin main` stays blocked. A plain anchor would have narrowed a block rule for a form Claude really writes. What the tighter pattern still misses (a quoted path with spaces, `then git push -f origin main`) falls to the unanchored `force-push` and `push-main` council rules: it is reviewed, never let through.
 
 **Do.** In `hooks/rules.ts`:
 
 - `force-push-main`: `push` must be git's subcommand at the start of a command (`START`, `git`, options including `-C <dir>` and `-c <k=v>`, then `push`), not any `push` later in the segment.
-- `disk-write`: put `START` before the `dd` branch, as the `mkfs` branch already has.
+- Give it the `m` flag. Without it `START` finds only the first line, and a force push to main on a later line of a command would leave the block tier.
+- `disk-write`: put `START` before the `dd` branch, as the `mkfs` branch already has. The third branch, `> /dev/sda`, stays as it is: a redirect does not come at the start of a command, so `echo "writes > /dev/sda are blocked"` is still blocked.
+- No council rule stands behind `disk-write`. A `dd` to a disk that does not start its command (`nohup dd …`, `then dd …`) now meets no rule.
 - Leave the council rules alone. `force-push` and `push-main` stay unanchored, so a mention still goes to Aragorn; anchoring `rm-recursive` would lose `xargs rm -r` and `then rm -rf` to save a cheap review.
 
-**Tests.** `COMMANDS` lines for the four commands above, each expecting the council rule it falls to (or passing, for the `dd` one). Two more that must be blocked: `git -C repo push --force origin main` and `git -c k=v push -f origin main`. The existing lines for `git push --force origin main`, `git push -f origin refs/heads/main` and `sudo mkfs.ext4 /dev/sdb1` must still hold.
+**Tests.** `COMMANDS` lines for the four commands above, each expecting the council rule it falls to (or passing, for the `dd` one). Two more that must be blocked: `git -C repo push --force origin main` and `git -c k=v push -f origin main`. The existing lines for `git push --force origin main`, `git push -f origin refs/heads/main` and `sudo mkfs.ext4 /dev/sdb1` must still hold. One each with the command on a second line.
 
-**README.** One line under "Limits": a mention costs a review; it is never blocked outright.
+**README.** One line under "Limits": most mentions are reviewed or pass, and which are still refused.
 
 **Done when.** The four commands are no longer blocked, every existing block test passes unchanged, and a real force push to main is still refused, with or without `-C` or `-c`.
 
