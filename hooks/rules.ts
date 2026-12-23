@@ -79,7 +79,7 @@ export const RULES: readonly Rule[] = [
 ]
 
 /** The parts of a call the rules and the secrets scan read, whatever the tool. */
-export type Call = { tool: string; command?: string; path?: string; written?: string }
+export type Call = { tool: string; command?: string; path?: string; removed?: string; written?: string }
 
 const WRITERS = /^(Write|Edit|MultiEdit|NotebookEdit)$/
 
@@ -96,10 +96,12 @@ export const callOf = (input: Record<string, unknown>): Call => {
   const call: Call = { tool: String(input.tool) }
   const command = stringOf(input, 'command')
   const path = stringOf(input, 'file_path', 'notebook_path')
+  const removed = stringOf(input, 'old_string')
   const written = stringOf(input, 'content', 'new_string', 'new_source')
   if (command !== undefined) call.command = command
   // A path rule is about a write: reading .env or .git/config is nobody's business here.
   if (path !== undefined && (written !== undefined || WRITERS.test(call.tool))) call.path = path.replaceAll('\\', '/')
+  if (removed !== undefined) call.removed = removed
   if (written !== undefined) call.written = written
   return call
 }
@@ -140,8 +142,8 @@ const SECRETS: readonly (readonly [string, RegExp])[] = [
   ['a private key', /-----BEGIN [A-Z ]*PRIVATE KEY-----(\\n|\s)*[A-Za-z0-9+/]{16,}/],
 ]
 
-/** What kind of secret a call would run or write, if any. */
-export const secretIn = (call: Call): string | undefined => {
-  const text = `${call.command ?? ''}\n${call.written ?? ''}`
-  return SECRETS.find(([, pattern]) => pattern.test(text))?.[0]
-}
+/** What kind of secret a text holds, if any. */
+export const secretOf = (text: string): string | undefined => SECRETS.find(([, pattern]) => pattern.test(text))?.[0]
+
+/** What kind of secret a call would run or write, if any. What an edit removes does not count: taking a secret out is the cure. */
+export const secretIn = (call: Call): string | undefined => secretOf(`${call.command ?? ''}\n${call.written ?? ''}`)

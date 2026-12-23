@@ -29,9 +29,9 @@ import {
   verdictOf,
   wiped,
 } from './council.js'
-import type { Verdict } from './council.js'
+import type { Matched, Verdict } from './council.js'
 import { callOf, classify, customRule, matchesOf, secretIn } from './rules.js'
-import type { Call, Rule } from './rules.js'
+import type { Call } from './rules.js'
 
 /**
  * Elrond, the chair: one `tool.call` hook. A call no rule matches passes
@@ -55,11 +55,11 @@ const keyOf = async (call: Call): Promise<string> => {
 }
 
 /** One model call. No verdict (an error, a timeout, a reply that is not the JSON asked for) is the same as unsure. */
-const review = async ($: EngineInterface, model: string, rule: Rule, call: Call, prompt: string): Promise<Verdict | undefined> => {
-  $.ui.status(TEXT.reviewing(rule.member))
+const review = async ($: EngineInterface, model: string, rules: Matched, call: Call, prompt: string): Promise<Verdict | undefined> => {
+  $.ui.status(TEXT.reviewing(rules[0].member))
   try {
     const fence = `-----${Math.random().toString(36).slice(2)}-----`
-    const reply = await $.model.complete({ model, ...reviewOf(rule, call, prompt, fence), maxTokens: 200, timeoutMs: REVIEW_TIMEOUT_MS })
+    const reply = await $.model.complete({ model, ...reviewOf(rules, call, prompt, fence), maxTokens: 200, timeoutMs: REVIEW_TIMEOUT_MS })
     await update($, session, state => ({ ...state, tokens: state.tokens + reply.usage.input_tokens + reply.usage.output_tokens }))
     return reply.isAnswered ? verdictOf(reply.text) : undefined
   } catch {
@@ -158,11 +158,12 @@ export const register: Register = (on, options) => {
     const state = await read($, session)
     const key = await keyOf(call)
     // Greed covers a call only when it covers every rule the call matches; else the first uncovered rule's member reviews.
-    const rule = matches.find(one => !state.greed.includes(one.id))
+    const [rule, ...others] = matches.filter(one => !state.greed.includes(one.id))
     if (rule === undefined) {
       await note(first.member, 'allowed', GREED)
       return run()
     }
+    const rules: Matched = [rule, ...others]
     const refuse = async (reason: string, deny: string) => {
       await update($, session, now => wiped(logged(now, { who: rule.member, outcome: 'refused', label, reason }), key, label))
       return { deny }
@@ -183,12 +184,12 @@ export const register: Register = (on, options) => {
     const wipes = state.wipes[key] ?? 0
     if (wipes >= 2) {
       await update($, session, now => ({ ...now, refused: { key, label } }))
-      return { deny: denyLockout(rule) }
+      return { deny: denyLockout(rules) }
     }
 
     let reason = ''
     if (wipes === 0) {
-      const verdict = await review($, model, rule, call, state.prompt)
+      const verdict = await review($, model, rules, call, state.prompt)
       reason = verdict?.reason ?? ''
       if (verdict?.verdict === 'approve') {
         await note(rule.member, 'approved', reason)
@@ -199,18 +200,18 @@ export const register: Register = (on, options) => {
         $.ui.toast(TEXT.shadow(rule.member, label))
         return run()
       }
-      if (verdict?.verdict === 'block') return refuse(reason, denyReviewed(rule, reason))
+      if (verdict?.verdict === 'block') return refuse(reason, denyReviewed(rules, reason))
     }
 
     // Where nothing draws (a cloud session, `claude -p`) the host may answer the question itself, and the person never sees it: do not ask.
     const isSeen = (await $.session.surfaces()).length > 0
     // Pass is first, so a host that picks the first option keeps the call blocked.
     const options = [PASS, NEED, GREED]
-    const answer = isSeen ? await $.ui.ask(questionOf(rule, call, reason), { options, header: TEXT.rollHeader }).catch(() => undefined) : undefined
+    const answer = isSeen ? await $.ui.ask(questionOf(rules, call, reason), { options, header: TEXT.rollHeader }).catch(() => undefined) : undefined
     if (answer === NEED || answer === GREED) {
       await update($, session, now => logged({ ...now, greed: answer === GREED ? [...now.greed, rule.id] : now.greed }, { who: rule.member, outcome: 'allowed', label, reason: answer }))
       return run()
     }
-    return refuse(answer ?? 'nobody to ask', answer === undefined ? denyNobody(rule) : denyPerson(rule, answer))
+    return refuse(answer ?? 'nobody to ask', answer === undefined ? denyNobody(rules) : denyPerson(rules, answer))
   }).catch(($, e, next) => (next.called ? next(e) : { deny: denyBroken }))
 }

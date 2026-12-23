@@ -2,7 +2,7 @@
 
 A [Claude Code](https://code.claude.com/) mod. Before a risky tool call runs, a council looks at it.
 
-Most calls never meet the council: `git status`, an edit to `src/app.ts`, `npm test` pass untouched, with no model call and no delay. A call that matches a rule (`rm -rf build`, `git reset --hard`, a write to `.env`) goes to the member who watches that kind of thing. The member is one small model call with a checklist and your last message; it approves, refuses, or says it cannot tell. What the council cannot settle comes to you as a loot roll.
+Most calls never meet the council: `git status`, an edit to `src/app.ts`, `npm test` pass untouched, with no model call and no delay. A call that matches a rule (`rm -rf build`, `git reset --hard`, a write to `.env`) goes to the member who watches that kind of thing. The member is one small model call with the call itself, a checklist and your last message; it approves, refuses, or says it cannot tell. What the council cannot settle comes to you as a loot roll.
 
 > **This is a seatbelt, not armour.** The rules are plain patterns over a command's text. They catch honest mistakes: the delete that is wider than you asked for, the force push you did not mean. Anything that wants past a pattern can get past it (a variable, a script file, `eval`). Claude Code's own permissions and sandbox are the security boundary; keep them on.
 
@@ -27,7 +27,7 @@ To try it for one session from a clone: `claude --plugin-dir ./council-of-elrond
 1. **Gollum** reads what the call would run or write. A token he knows by its shape (an AWS key, a GitHub token, a private key, and a few more) refuses the call. *My precious.*
 2. **No rule matches:** the call runs. The council never sees it.
 3. **A block rule matches:** refused. *You shall not pass.* No review and no override: `rm -rf /`, a force push to main, a write into `.ssh` or into git's own files.
-4. **A council rule matches:** the rule's member reviews it.
+4. **A council rule matches:** the rule's member reviews it. A call that meets several rules gets one review, by the first rule's member, on all of them.
    - **Approve:** it runs.
    - **Refuse:** Claude is told who refused and why, and to narrow the call or explain itself.
    - **Unsure, or no answer** (a timeout, an error, a reply that is not a verdict): it comes to you.
@@ -83,6 +83,7 @@ Set when you install, or later in `/config`.
 - A pattern cannot tell a command from a mention of one: `grep -rn "rm -rf" .` goes to Gandalf, who will wave it through.
 - Path rules are about writes. Reading `.env` meets no rule.
 - A plain `git push` while you are on main is not seen as a push to main; only a push that names `main` or `master` is.
+- A very long command or write reaches the reviewer with its middle cut out (past 12,000 characters), and you with more cut out than that. Both are told how much is missing.
 - The reviewer is a model reading text Claude wrote. It can be wrong, and it can be talked round. It never loosens a block rule.
 - A review costs one short model call (about a thousand tokens) and a few seconds. Only gated calls pay it.
 - Nothing is written to disk. The combat log lives with the session.

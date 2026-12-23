@@ -66,6 +66,7 @@ type Engine = {
   command: { run: (e: unknown) => Promise<{ text?: string }> }
   prompt: { submit: (e: unknown) => Promise<unknown> }
 }
+const edit = ($: unknown, file_path: string, old_string: string, new_string: string) => ($ as Engine).tool.call({ tool: 'Edit', file_path, old_string, new_string })
 const bash = ($: unknown, command: string) => ($ as Engine).tool.call({ tool: 'Bash', command })
 const council = async ($: unknown, args = '', kind = 'composer') =>
   (await ($ as Engine).command.run({ command: 'council', args, origin: { kind }, presentation: { isFullscreen: false, columns: 80 } })).text ?? ''
@@ -320,6 +321,57 @@ describe('the council', () => {
     expect(await write('run: npm test')).toEqual({ result: 'ran' })
     expect(w.requests.length).toBe(2)
     expect(w.asked).toEqual([])
+  })
+
+  test('an edit that only deletes shows what it deletes, and another deletion in that file is another call', async ($, on) => {
+    const w = world(on, { replies: [BLOCK] })
+    const file = '/work/.github/workflows/ci.yml'
+    await edit($, file, 'run: npm audit', '')
+    expect(w.requests[0]?.prompt).toContain('Removed:\nrun: npm audit')
+    await council($, 'allow')
+    expect((await edit($, file, 'run: npm test', '')).deny).toContain('Legolas refused')
+    expect(await edit($, file, 'run: npm audit', '')).toEqual({ result: 'ran' })
+  })
+
+  test('taking a secret out of a file is not refused by Gollum, and the secret reaches neither the reviewer nor the question', async ($, on) => {
+    const w = world(on, { replies: [says('unsure')], answer: NEED })
+    expect(await edit($, '/work/.env', `TOKEN=${FAKE_GITHUB_TOKEN}`, 'TOKEN=')).toEqual({ result: 'ran' })
+    for (const shown of [w.requests[0]?.prompt, w.asked[0]?.question]) {
+      expect(shown).toContain('(holds a GitHub token, not shown)')
+      expect(shown).not.toContain(FAKE_GITHUB_TOKEN)
+    }
+  })
+
+  test('a long command keeps its end, and the reviewer and the person are told what was cut', async ($, on) => {
+    const w = world(on, { replies: [says('unsure')], answer: PASS })
+    await bash($, `rm -rf build; echo ${'x'.repeat(20_000)}; ./last-step.sh`)
+    expect(w.requests[0]?.prompt).toContain('./last-step.sh')
+    expect(w.requests[0]?.system).toMatch(/\d+ characters of this call are not shown/)
+    expect(w.asked[0]?.question).toContain('./last-step.sh')
+    expect(w.asked[0]?.question).toMatch(/\d+ characters not shown/)
+    await bash($, 'rm -rf dist')
+    expect(w.requests[1]?.system).not.toContain('not shown')
+  })
+
+  test('a call that meets several rules is judged on all of them, and everyone is told which', async ($, on) => {
+    const w = world(on, { replies: [BLOCK], answer: PASS })
+    const { deny } = await bash($, 'rm -rf build && terraform destroy')
+    expect(w.requests.length).toBe(1)
+    expect(w.requests[0]?.prompt).toContain('Rule: rm-recursive')
+    expect(w.requests[0]?.prompt).toContain('Rule: terraform')
+    expect(w.requests[0]?.system).toContain('real environment or real data')
+    expect(deny).toContain('rm-recursive')
+    expect(deny).toContain('terraform')
+    await bash($, 'rm -rf build && terraform destroy')
+    expect(w.asked[0]?.question).toContain('Changes real infrastructure.')
+    expect(w.asked[0]?.question).toContain('Greed covers rm-recursive only')
+  })
+
+  test('the loot roll for a write shows what it writes', async ($, on) => {
+    const w = world(on, { replies: [says('unsure')], answer: PASS })
+    await edit($, '/work/.env', 'DEBUG=0', 'DEBUG=1')
+    expect(w.asked[0]?.question).toContain('It removes:\nDEBUG=0')
+    expect(w.asked[0]?.question).toContain('It writes:\nDEBUG=1')
   })
 
   test('only a message from the person lifts the lockout', async ($, on) => {
