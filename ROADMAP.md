@@ -14,6 +14,7 @@ Versions before 1.0 closed most of these gaps properly and grew to about 14,000 
 | 4 | [Review shell scripts as they are written](#4-review-shell-scripts-as-they-are-written) | part of "a script is a script" | ~6 lines | none needed | open |
 | 5 | [Remember an approval within a turn](#5-remember-an-approval-within-a-turn-parked) | part of "a review costs a model call" | ~7 lines | decided: not now | parked |
 | 6 | [Show the whole combat log](#6-show-the-whole-combat-log-optional) (optional) | part of "nothing is written to disk" | ~3 lines | none needed | done |
+| 7 | [See the commands that delete a whole database](#7-see-the-commands-that-delete-a-whole-database) | database and volume deletes that meet no rule | ~2 lines | none needed | open |
 
 Sizes are source lines; tests and README lines come on top. Items 1 to 4 are in the order worth doing them. Item 5 is parked until the meter shows a need. Item 6 is small enough to fit, but waits on a reason to want it.
 
@@ -132,6 +133,33 @@ If it is built, the shape is fixed: the exact same call only, approvals only, cl
 **README.** The `/council` row in "Commands".
 
 **Done when.** The person can copy the full log out of a session before it ends.
+
+## 7. See the commands that delete a whole database
+
+**Why.** Gimli sees `DROP DATABASE` and `docker volume rm`, but not the everyday commands that do the same. Checked against the patterns of 2026-12-26:
+
+| Command | Meets today |
+| :- | :- |
+| `docker compose down -v` | nothing |
+| `docker-compose down --volumes` | nothing |
+| `dropdb app` | nothing |
+| `pg_restore --clean -d app backup` | nothing |
+| `psql -c "TRUNCATE users"` | nothing: `sql-drop` wants the word `TABLE`, which PostgreSQL does not need |
+
+The honest mistake is a clean-up or a restore run against the wrong database, or a `-v` added to a `down` out of habit.
+
+**Do.** Two lines in `RULES` in `hooks/rules.ts`, both Gimli, both council tier:
+
+- `compose-volumes`: `docker compose` or `docker-compose`, then `down` or `rm`, with `-v` or `--volumes`. A plain `down` keeps the volumes and still passes.
+- `db-wipe`: `dropdb`; `pg_restore` with `-c` or `--clean`; `truncate` in the text of a `psql`, `mysql` or `mariadb` command. Not `truncate` alone: that is also a file tool and an ordinary word in a commit message.
+
+No block rule: each of these is ordinary work on a development database, and only a reviewer can weigh which one is meant. Commands of a single framework or migration tool stay out; the extra council pattern covers those.
+
+**Tests.** `COMMANDS` lines for the five commands above, each going to Gimli. These must still pass: `docker compose down`, `docker compose up -d`, `pg_restore -d app backup`, `pg_restore --list backup`, `truncate -s 0 app.log` and `git commit -m "truncate long names"`.
+
+**README.** Two examples in Gimli's row of the council table.
+
+**Done when.** The five commands are reviewed, the six others pass untouched, and no existing test changes.
 
 ## Not planned
 
