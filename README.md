@@ -120,7 +120,7 @@ What may come next, and what will not, is in [ROADMAP.md](ROADMAP.md).
 
 Do not load the mod into the session you are developing it in: a bug in the gate would gate the fix.
 
-Cloud sessions on this repository use the `council-of-elrond-dev` environment: the stock container with limited network access, no variables and no setup script, because the two commands above need nothing installed.
+Cloud sessions on this repository use the `open-source-dev` environment, shared with the other open source projects: limited network access, no variables, and a setup script that does nothing for this repository, because the two commands above need nothing installed.
 
 ## History
 
